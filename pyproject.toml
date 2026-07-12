@@ -32,7 +32,6 @@ convention = "numpy"
     "D",
 ]
 "nnbolt.py" = [
-    "D103", # Add the missing public docstring during WO-12.
     "D205", # Normalize legacy docstring structure during WO-12.
     "E501", # Wrap legacy comments, docstrings, and messages during WO-12.
     "N806", # Normalize the legacy function-local constant during WO-12.
@@ -50,5 +49,5 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=90"
+addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=95"
 # Ratchet the coverage floor upward as coverage grows; never lower it.

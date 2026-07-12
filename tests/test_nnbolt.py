@@ -1,12 +1,13 @@
 """Characterize the supported NNBOLT module behavior."""
 
+import logging
 import re
 
 import pytest
 import torch
 import torch.nn as nn
 
-from nnbolt import bolt_from_params, build, describe, parse_component
+from nnbolt import bolt_from_params, build, describe, parse_arg, parse_component
 
 
 @pytest.mark.parametrize(
@@ -271,21 +272,15 @@ def test_bolt_from_params_rejects_dropout_on_final_layer(
         bolt_from_params(params)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="named-arg values are eval()'d; 'tanh' is an undefined name",
-)
-@pytest.mark.parametrize("option", ["tanh", "none"])
-def test_gelu_accepts_string_approximation_option(option: str) -> None:
-    layer = build(f"Age[a={option}]", 8, 2)[0]
+@pytest.mark.parametrize(("code", "approximation"), [("t", "tanh"), ("n", "none")])
+def test_gelu_accepts_string_approximation_option(
+    code: str, approximation: str
+) -> None:
+    layer = build(f"Age[a={code}]", 8, 2)[0]
     assert isinstance(layer, nn.GELU)
-    assert layer.approximate == option
+    assert layer.approximate == approximation
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="shrink activation named-argument metadata is not a mapping",
-)
 @pytest.mark.parametrize(
     ("code", "layer_type"), [("ss", nn.Softshrink), ("hs", nn.Hardshrink)]
 )
@@ -295,6 +290,34 @@ def test_shrink_activation_accepts_lambd_argument(
     layer = build(f"A{code}[l=0.4]", 8, 2)[0]
     assert isinstance(layer, layer_type)
     assert layer.lambd == 0.4
+
+
+def test_gelu_rejects_raw_approximation_value() -> None:
+    message = "Invalid named argument 'a=tanh' for 'GELU'. Expected format: (t|n)$."
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build("Age[a=tanh]", 8, 2)
+
+
+def test_parse_arg_rejects_unknown_value_symbol() -> None:
+    metadata = {"name": "Example", "arg": {"fixed": [r"[a-z]$"]}}
+    with pytest.raises(ValueError, match="Unknown argument value 'x'"):
+        parse_arg("x", metadata, 8, 2)
+
+
+def test_build_logs_debug_records_without_console_output(
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="nnbolt"):
+        build("L[o]", 8, 2)
+
+    assert [record.levelno for record in caplog.records] == [
+        logging.DEBUG,
+        logging.DEBUG,
+    ]
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == ""
 
 
 @pytest.mark.xfail(

@@ -14,21 +14,12 @@ Author:
 """
 
 import copy
+import logging
 import re
-from pprint import pprint
 
 import torch.nn as nn
 
-DEBUG = 0
-
-
-def debug(*args, pp=False, **kwargs):
-    if DEBUG:
-        if pp:
-            for arg in args:
-                pprint(arg, **kwargs)
-        else:
-            print(*args, **kwargs)
+_logger = logging.getLogger(__name__)
 
 
 bolt_meta = {
@@ -113,7 +104,11 @@ bolt_meta = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "a": {"key": "approximate", "value": r"(none|tanh)$"},
+                        "a": {
+                            "key": "approximate",
+                            "value": r"(t|n)$",
+                            "map": {"t": "tanh", "n": "none"},
+                        },
                     },
                 },
                 "fun": nn.GELU,
@@ -162,9 +157,11 @@ bolt_meta = {
                 "name": "SoftShrink",
                 "arg": {
                     "req": False,
-                    "num": 0,
                     "named": {
-                        "l": r"1|0.\d{1,2}$",
+                        "l": {
+                            "key": "lambd",
+                            "value": r"(1|0\.\d{1,2})$",
+                        },
                     },
                 },
                 "fun": nn.Softshrink,
@@ -173,9 +170,11 @@ bolt_meta = {
                 "name": "HardShrink",
                 "arg": {
                     "req": False,
-                    "num": 0,
                     "named": {
-                        "l": r"1|0.\d{1,2}$",
+                        "l": {
+                            "key": "lambd",
+                            "value": r"(1|0\.\d{1,2})$",
+                        },
                     },
                 },
                 "fun": nn.Hardshrink,
@@ -219,13 +218,6 @@ bolt_meta = {
 # L[d]BD[p=0.5]AreL[o]
 # L[d*1.2]BAreL[d*0.8]BAreL[o]
 # L[d]B[e=0.001,m=0.1]AreL[o]
-
-# L[o,b=T]
-# L[d]AreL[o]
-# L[d]AreL[d]AreL[o]
-# L[d]D[p=0.5]AreL[o]
-# L[d]D[p=0.5]AreL[d]D[p=0.5]L[o]
-# L[d*1.2]D[p=0.5]AreL[d*0.8]D[p=0.5]AreL[o]
 
 
 def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
@@ -348,22 +340,76 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
     return com_list
 
 
-def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
-    """
-    Parse and validate arguments for a component. Calculate their values based on the provided metadata and context.
+def _parse_value(
+    value: str,
+    symbols: dict[str, int],
+    value_map: dict[str, str] | None = None,
+) -> bool | int | float | str:
+    """Parse a validated notation value without executing Python code.
 
-    :param arg_str: The string representation of arguments.
-    :type arg_str: str
-    :param inf: Metadata information about the component.
-    :type inf: Dict
-    :param d: Default dimensionality.
-    :type d: int
-    :param o: Output dimensionality.
-    :type o: int
-    :return: A tuple containing the list of positional arguments and dictionary of named arguments.
-    :rtype: Tuple[List, Dict]
-    :raises ValueError: If the arguments are invalid or unexpected.
+    Parameters
+    ----------
+    value : str
+        Value from a positional or named argument.
+    symbols : dict[str, int]
+        Notation symbols and their resolved integer values.
+    value_map : dict[str, str] or None, optional
+        Notation codes and their backend string values.
+
+    Returns
+    -------
+    bool, int, float, or str
+        Resolved value for the backend constructor.
+
+    Raises
+    ------
+    ValueError
+        If the validated value has no supported explicit representation.
     """
+    if value_map is not None and value in value_map:
+        return value_map[value]
+    if value in symbols:
+        return symbols[value]
+    if value == "T":
+        return True
+    if value == "F":
+        return False
+    if "*" in value:
+        base, multiplier = value.split("*", 1)
+        base_value = symbols[base] if base in symbols else int(base)
+        return int(base_value * float(multiplier))
+    if re.fullmatch(r"\d+", value):
+        return int(value)
+    if re.fullmatch(r"\d+\.\d*", value):
+        return float(value)
+    raise ValueError(f"Unknown argument value '{value}'.")
+
+
+def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
+    """Parse and validate arguments for a component.
+
+    Parameters
+    ----------
+    arg_str : str
+        String representation of the component arguments.
+    inf : dict
+        Metadata for the component.
+    d : int
+        Default dimensionality resolved by the ``d`` notation symbol.
+    o : int
+        Output dimensionality resolved by the ``o`` notation symbol.
+
+    Returns
+    -------
+    arg_list, arg_dict : tuple[list, dict]
+        Positional and named arguments for the backend constructor.
+
+    Raises
+    ------
+    ValueError
+        If an argument is missing, invalid, unknown, or unexpected.
+    """
+    symbols = {"d": d, "o": o}
     arg_in = arg_str.split(",")
     arg_list = []
     arg_dict = {}
@@ -396,18 +442,12 @@ def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
                     f"Invalid value '{arg}' at position {pos} for '{inf['name']}'. "
                     f"Expected format: {inf['arg']['fixed'][i]}."
                 )
-            elif "*" in arg:
-                arg = int(eval(arg))
-            elif arg == "T":
-                arg = True
-            elif arg == "F":
-                arg = False
             elif arg == "":
                 raise ValueError(
                     f"Missing argument at position {pos} for '{inf['name']}'."
                 )
             else:
-                arg = eval(arg)
+                arg = _parse_value(arg, symbols)
             arg_list.append(arg)
             pos += 1
             arg = next(argiter, "")
@@ -423,15 +463,13 @@ def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
                             f"Invalid named argument '{key}={value}' for '{inf['name']}'. "
                             f"Expected format: {inf['arg']['named'][key]['value']}."
                         )
-                    elif "*" in value:
-                        value = eval(f"int({value})")
-                    elif value == "T":
-                        value = True
-                    elif value == "F":
-                        value = False
-                    else:
-                        value = eval(value)
-                    arg_dict[inf["arg"]["named"][key]["key"]] = value
+                    named_metadata = inf["arg"]["named"][key]
+                    parsed_value = _parse_value(
+                        value,
+                        symbols,
+                        named_metadata.get("map"),
+                    )
+                    arg_dict[named_metadata["key"]] = parsed_value
                 else:
                     raise ValueError(
                         f"Unknown named argument '{key}' for '{inf['name']}' at position {pos}."
@@ -469,7 +507,7 @@ def build(nnstring: str, d: int, o: int) -> nn.Sequential:
     :rtype: nn.Sequential
     """
     com_list = parse_component(nnstring)
-    debug(com_list)
+    _logger.debug("%s", com_list)
     # Build the PyTorch NN seqential
     seq_list = []
     for com in com_list:
@@ -482,7 +520,7 @@ def build(nnstring: str, d: int, o: int) -> nn.Sequential:
         arg_dict = {}
         if "arg" in com:
             arg_list, arg_dict = parse_arg(com["arg"], inf, d, o)
-        debug(arg_list, arg_dict)
+        _logger.debug("%s %s", arg_list, arg_dict)
 
         seq_list.append(inf["fun"](*arg_list, **arg_dict))
     model = nn.Sequential(*seq_list)
