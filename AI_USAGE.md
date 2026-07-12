@@ -1,0 +1,13 @@
+# AI usage log
+
+Append-only, contemporaneous log of AI assistance on this project: one line per
+substantive contribution, format
+`YYYY-MM-DD | tool + version | scope (files/feature) | nature of assistance`.
+Existing entries are never edited or deleted. Per-commit disclosure is additionally
+made via `Co-Authored-By` trailers; the process is described in
+`docs/work-orders/README.md`.
+
+The initial commit (`d7322a2`) is deliberately human-authored, with no AI
+assistance.
+
+2026-07-12 | Claude Fable 5 (Anthropic), Claude Code | AGENTS.md, AI_USAGE.md, docs/ROADMAP.md, docs/work-orders/ | project planning and document drafting under owner direction; owner-reviewed
