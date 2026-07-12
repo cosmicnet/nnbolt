@@ -27,7 +27,9 @@ propagation); digits are reserved for future residual ring-closure syntax and
 parentheses for future branching, so neither may appear in component or enum codes;
 plain dicts as the parsed representation; spatial dropout as `Ds` (rank-inferred);
 parameter-dict emission order defaults to linear→norm→activation→dropout and is
-configurable; no hard limit on parameter-dict block counts; activations newer than
+configurable; no hard limit on parameter-dict block counts; string-valued named
+arguments use single-letter codes mapped in component metadata (e.g. GELU
+`a=t` for `approximate="tanh"`), never raw backend strings; activations newer than
 the supported torch floor are feature-detected rather than raising import errors;
 Python ≥ 3.10.
 
