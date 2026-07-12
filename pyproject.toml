@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nnbolt"
+version = "0.1.0"
+description = "Describe and build neural network architectures with compact notation."
+requires-python = ">=3.10"
+authors = [{ name = "Lyle Hopkins" }]
+dependencies = ["torch>=2.0"]
+
+[project.optional-dependencies]
+dev = ["ruff", "mypy", "pytest", "pytest-cov", "hypothesis", "pre-commit"]
+docs = ["sphinx", "furo", "numpydoc"]
+
+[tool.hatch.build.targets.wheel]
+include = ["nnbolt.py"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "D", "RUF"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = [
+    "D",
+    "E402",
+    "RUF043", # Remove legacy regex-pattern suppression during WO-12.
+]
+"nnbolt.py" = [
+    "D103", # Add the missing public docstring during WO-12.
+    "D205", # Normalize legacy docstring structure during WO-12.
+    "E501", # Wrap legacy comments, docstrings, and messages during WO-12.
+    "N806", # Normalize the legacy function-local constant during WO-12.
+]
+
+[tool.mypy]
+warn_unused_ignores = true
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = "nnbolt"
+# Remove these legacy-module relaxations during the WO-12 strictness ratchet.
+disallow_untyped_defs = false
+ignore_errors = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=75"
+# Raise the measured coverage floor to the target of 85 during WO-12.

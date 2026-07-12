@@ -15,9 +15,9 @@ Author:
 
 import copy
 import re
-import torch.nn as nn
 from pprint import pprint
-from typing import List, Dict, Tuple, Union
+
+import torch.nn as nn
 
 DEBUG = 0
 
@@ -228,7 +228,7 @@ bolt_meta = {
 # L[d*1.2]D[p=0.5]AreL[d*0.8]D[p=0.5]AreL[o]
 
 
-def parse_component(nnstring: str) -> List[Dict[str, Union[str, Dict[str, str]]]]:
+def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
     """
     Break the NNBOLT string into a list of components with their types, enums, and arguments.
 
@@ -348,7 +348,7 @@ def parse_component(nnstring: str) -> List[Dict[str, Union[str, Dict[str, str]]]
     return com_list
 
 
-def parse_arg(arg_str: str, inf: Dict, d: int, o: int) -> Tuple[List, Dict]:
+def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
     """
     Parse and validate arguments for a component. Calculate their values based on the provided metadata and context.
 

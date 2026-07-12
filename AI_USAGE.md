@@ -11,3 +11,4 @@ The initial commit (`d7322a2`) is deliberately human-authored, with no AI
 assistance.
 
 2026-07-12 | Claude Fable 5 (Anthropic), Claude Code | AGENTS.md, AI_USAGE.md, docs/ROADMAP.md, docs/work-orders/ | project planning and document drafting under owner direction; owner-reviewed
+2026-07-12 | GPT-5.6 Sol Codex (OpenAI) | WO-01 packaging and tooling baseline | implemented packaging, quality-tool configuration, mechanical formatting, and verification
