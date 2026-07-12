@@ -36,7 +36,7 @@ Python ≥ 3.10.
 | WO | Scope | Commit type | Status |
 |----|-------|-------------|--------|
 | 01 | Packaging and tooling baseline (pyproject, pre-commit, formatting) | `build:` | done |
-| 02 | Characterization tests + regression tests for known defects | `test:` | pending |
+| 02 | Characterization tests + regression tests for known defects | `test:` | done |
 | 03 | Remove `eval()` from argument parsing; repair activation metadata | `fix:` | pending |
 | 04 | Fix parameter-dict emitter defects; remove hard layer limit | `fix:` | pending |
 | 05 | Restructure as a src-layout package with an exception hierarchy | `refactor:` | pending |

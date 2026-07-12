@@ -30,8 +30,6 @@ convention = "numpy"
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
     "D",
-    "E402",
-    "RUF043", # Remove legacy regex-pattern suppression during WO-12.
 ]
 "nnbolt.py" = [
     "D103", # Add the missing public docstring during WO-12.
@@ -52,5 +50,5 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=75"
-# Raise the measured coverage floor to the target of 85 during WO-12.
+addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=90"
+# Ratchet the coverage floor upward as coverage grows; never lower it.

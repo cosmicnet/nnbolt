@@ -1,186 +1,328 @@
-# Test various functions and combinations in nnbolt
-import os
-import sys
+"""Characterize the supported NNBOLT module behavior."""
+
+import re
 
 import pytest
+import torch
 import torch.nn as nn
 
-# Add parent directory to sys.path
-absolute_path = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+from nnbolt import bolt_from_params, build, describe, parse_component
 
-# Add the absolute path to sys.path
-sys.path.append(absolute_path)
 
-from nnbolt import (
-    bolt_meta,
-    build,
-    describe,
-    parse_arg,
-    parse_component,
+@pytest.mark.parametrize(
+    ("nnstring", "expected"),
+    [
+        ("", []),
+        (
+            "L[o]AreD[p=0.5]",
+            [
+                {"type": "L", "arg": "d,o"},
+                {"type": "A", "enum": "re"},
+                {"type": "D", "arg": "p=0.5"},
+            ],
+        ),
+        (
+            "L[d*2]AreL[o]",
+            [
+                {"type": "L", "arg": "d,d*2"},
+                {"type": "A", "enum": "re"},
+                {"type": "L", "arg": "d*2,o"},
+            ],
+        ),
+    ],
 )
+def test_parse_component_extracts_components(
+    nnstring: str, expected: list[dict]
+) -> None:
+    assert parse_component(nnstring) == expected
 
 
-def test_parse_component_valid():
-    """Test parse_component with valid input strings."""
-    nnstring = "L[o]AreD[p=0.5]"
-    components = parse_component(nnstring)
+@pytest.mark.parametrize(
+    ("nnstring", "message"),
+    [
+        (
+            "X[d]",
+            "Unrecognized component 'X' at position 1. Valid components are: "
+            "['L', 'B', 'A', 'D']. Input so far: 'X'",
+        ),
+        (
+            "l[o]",
+            "Invalid character 'l' at position 1. Expected an uppercase component "
+            "identifier. Input so far: 'l'",
+        ),
+        (
+            "L",
+            "Missing required arguments for component 'L' at position 1. "
+            "Input so far: 'L'",
+        ),
+        (
+            "Axx",
+            "Unrecognized enum string 'xx' for component 'A' at position 3. Valid "
+            "enums are: ['re', 'lr', 'ge', 'el', 'se', 'pr', 'si', 'ta', 'ss', "
+            "'hs', 'ts']. Input so far: 'Axx'",
+        ),
+        (
+            "A",
+            "Expected a lowercase character for enum after 'A', found '' at "
+            "position 1. Input so far: 'A'",
+        ),
+        ("D[x=0.5]", "Unknown named argument 'x' for 'Dropout' at position 0."),
+        (
+            "D[p=2.0]",
+            "Invalid named argument 'p=2.0' for 'Dropout'. Expected format: "
+            "(1|0\\.\\d{1,2})$.",
+        ),
+        (
+            "D[0.5]",
+            "Unnamed argument '0.5' at position 0 for 'Dropout'. Expected named "
+            "arguments.",
+        ),
+        (
+            "L[d",
+            "Opening '[' at position 3 does not have a matching closing ']'. "
+            "Input so far: 'L[d'",
+        ),
+    ],
+)
+def test_invalid_syntax_raises_current_message(nnstring: str, message: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build(nnstring, 64, 10)
 
-    assert len(components) == 3
-    assert components[0] == {"type": "L", "arg": "d,o"}
-    assert components[1] == {"type": "A", "enum": "re"}
-    assert components[2] == {"type": "D", "arg": "p=0.5"}
+
+@pytest.mark.parametrize(
+    ("code", "layer_type"),
+    [
+        ("re", nn.ReLU),
+        ("lr", nn.LeakyReLU),
+        ("ge", nn.GELU),
+        ("el", nn.ELU),
+        ("se", nn.SELU),
+        ("pr", nn.PReLU),
+        ("si", nn.Sigmoid),
+        ("ta", nn.Tanh),
+        ("ts", nn.Tanhshrink),
+        ("ss", nn.Softshrink),
+        ("hs", nn.Hardshrink),
+    ],
+)
+def test_builds_supported_activation(code: str, layer_type: type[nn.Module]) -> None:
+    assert isinstance(build(f"A{code}", 8, 2)[0], layer_type)
 
 
-def test_parse_component_invalid_component():
-    """Test parse_component with an unrecognized component."""
-    nnstring = "X[d,o]"
-    with pytest.raises(ValueError, match="Unrecognized component 'X'"):
-        parse_component(nnstring)
+@pytest.mark.parametrize(
+    ("nnstring", "attribute", "expected"),
+    [
+        ("Alr[n=0.2,i=T]", "negative_slope", 0.2),
+        ("Alr[n=0.2,i=T]", "inplace", True),
+        ("Ael[a=2.5]", "alpha", 2.5),
+        ("Ase[i=T]", "inplace", True),
+        ("Apr[n=3]", "num_parameters", 3),
+    ],
+)
+def test_builds_activation_named_arguments(
+    nnstring: str, attribute: str, expected: object
+) -> None:
+    assert getattr(build(nnstring, 8, 2)[0], attribute) == expected
 
 
-def test_parse_component_missing_closing_bracket():
-    """Test parse_component with a missing closing bracket."""
-    nnstring = "L[d,o"
-    with pytest.raises(
-        ValueError,
-        match="Opening '\\[' at position .* does not have a matching closing '\\]'",
+@pytest.mark.parametrize(
+    ("nnstring", "out_features"),
+    [
+        ("L[o]", 10),
+        ("L[128]", 128),
+        ("L[d*2]", 128),
+        ("L[d*0.5]", 32),
+        ("L[d*1.2]", 76),
+    ],
+)
+def test_linear_widths(nnstring: str, out_features: int) -> None:
+    layer = build(nnstring, 64, 10)[0]
+    assert isinstance(layer, nn.Linear)
+    assert layer.in_features == 64
+    assert layer.out_features == out_features
+
+
+@pytest.mark.parametrize(("value", "has_bias"), [("T", True), ("F", False)])
+def test_linear_bias(value: str, has_bias: bool) -> None:
+    layer = build(f"L[o,b={value}]", 64, 10)[0]
+    assert isinstance(layer, nn.Linear)
+    assert (layer.bias is not None) is has_bias
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "attributes"),
+    [
+        ("L[16]B", {"num_features": 16}),
+        ("L[16]B[e=0.001,m=0.2]", {"eps": 0.001, "momentum": 0.2}),
+        ("L[16]B[a=F]", {"affine": False}),
+        ("L[16]B[t=F]", {"track_running_stats": False}),
+    ],
+)
+def test_batch_norm_infers_width(nnstring: str, attributes: dict[str, object]) -> None:
+    layer = build(nnstring, 8, 2)[1]
+    assert isinstance(layer, nn.BatchNorm1d)
+    for attribute, expected in attributes.items():
+        assert getattr(layer, attribute) == expected
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "attribute", "expected"),
+    [("D[p=0.25]", "p", 0.25), ("D[i=T]", "inplace", True)],
+)
+def test_dropout_named_arguments(
+    nnstring: str, attribute: str, expected: object
+) -> None:
+    assert getattr(build(nnstring, 8, 2)[0], attribute) == expected
+
+
+EXAMPLE_STRINGS = [
+    "L[o,b=T]",
+    "L[d]AreL[o]",
+    "L[d]AreL[d]AreL[o]",
+    "L[d]D[p=0.5]AreL[o]",
+    "L[d]D[p=0.5]AreL[d]D[p=0.5]L[o]",
+    "L[d*1.2]D[p=0.5]AreL[d*0.8]D[p=0.5]AreL[o]",
+    "L[d]BAreL[o]",
+    "L[d]B[a=T]AreL[d]B[a=T]AreL[o]",
+    "L[d]BD[p=0.5]AreL[o]",
+    "L[d*1.2]BAreL[d*0.8]BAreL[o]",
+    "L[d]B[e=0.001,m=0.1]AreL[o]",
+]
+
+
+@pytest.mark.parametrize("nnstring", EXAMPLE_STRINGS)
+def test_builds_documented_example(nnstring: str) -> None:
+    assert isinstance(build(nnstring, 10, 3), nn.Sequential)
+
+
+def test_built_model_runs_forward_pass() -> None:
+    model = build("L[d*2]AreL[o]", 4, 2)
+    result = model(torch.ones((3, 4)))
+    assert result.shape == (3, 2)
+
+
+def test_describe_contains_layers_and_arguments() -> None:
+    description = describe("L[16,b=F]B[e=0.001]D[p=0.25]Ael[a=2.0]L[o]", 8, 3)
+    for content in (
+        "Linear",
+        "BatchNorm1d",
+        "Dropout",
+        "ELU",
+        "16",
+        "bias=False",
+        "eps=0.001",
+        "p=0.25",
+        "alpha=2.0",
     ):
-        parse_component(nnstring)
+        assert content in description
 
 
-def test_parse_arg_valid():
-    """Test parse_arg with valid arguments."""
-    inf = bolt_meta["L"]
-    arg_str = "d,o"
-    d, o = 64, 10
-
-    args, kwargs = parse_arg(arg_str, inf, d, o)
-
-    assert args == [64, 10]
-    assert kwargs == {}
-
-
-def test_parse_arg_invalid_positional():
-    """Test parse_arg with invalid positional arguments."""
-    inf = bolt_meta["L"]
-    arg_str = "invalid_arg,o"
-    d, o = 64, 10
-
-    with pytest.raises(
-        ValueError, match="Invalid value 'invalid_arg' at position 0 for 'Linear'"
-    ):
-        parse_arg(arg_str, inf, d, o)
-
-
-def test_parse_arg_invalid_named():
-    """Test parse_arg with invalid named arguments."""
-    inf = bolt_meta["D"]
-    arg_str = "p=2.0"
-    d, o = 64, 10
-
-    with pytest.raises(
-        ValueError, match="Invalid named argument 'p=2.0' for 'Dropout'"
-    ):
-        parse_arg(arg_str, inf, d, o)
-
-
-def test_build_valid():
-    """Test build with valid BOLT string."""
-    nnstring = "L[o]AreD[p=0.5]"
-    d, o = 64, 10
-
-    model = build(nnstring, d, o)
-
-    assert isinstance(model, nn.Sequential)
-    assert len(model) == 3
-    assert isinstance(model[0], nn.Linear)
-    assert isinstance(model[1], nn.ReLU)
-    assert isinstance(model[2], nn.Dropout)
-
-
-def test_build_invalid_component():
-    """Test build with an invalid component."""
-    nnstring = "X[d,o]"
-    d, o = 64, 10
-
+def test_describe_rejects_invalid_component() -> None:
     with pytest.raises(ValueError, match="Unrecognized component 'X'"):
-        build(nnstring, d, o)
+        describe("X[o]", 64, 10)
 
 
-def test_build_two_layer():
-    """Test build with a two-layer BOLT string."""
-    nnstring = "L[d*2]AreL[o]"
-    d, o = 64, 10
-
-    model = build(nnstring, d, o)
-
-    assert isinstance(model, nn.Sequential)
-    assert len(model) == 3
-    assert isinstance(model[0], nn.Linear)
-    assert model[0].in_features == 64
-    assert model[0].out_features == 128
-    assert isinstance(model[1], nn.ReLU)
-    assert isinstance(model[2], nn.Linear)
-    assert model[2].in_features == 128
-    assert model[2].out_features == 10
-
-
-def test_build_two_layer_fixed():
-    """Test build with a two-layer BOLT string."""
-    nnstring = "L[128]AreL[o]"
-    d, o = 64, 10
-
-    model = build(nnstring, d, o)
-
-    assert isinstance(model, nn.Sequential)
-    assert len(model) == 3
-    assert isinstance(model[0], nn.Linear)
-    assert model[0].in_features == 64
-    assert model[0].out_features == 128
-    assert isinstance(model[1], nn.ReLU)
-    assert isinstance(model[2], nn.Linear)
-    assert model[2].in_features == 128
-    assert model[2].out_features == 10
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({"L1": "o"}, "L[o]"),
+        ({"L1": "8", "L2": "o"}, "L[8]L[o]"),
+        ({"L1": "8", "L2": "4", "L3": "o"}, "L[8]L[4]L[o]"),
+        (
+            {
+                "L1": "8",
+                "B1": "",
+                "D1": "p=0.2",
+                "A1": "re",
+                "L2": "o",
+            },
+            "L[8]BD[p=0.2]AreL[o]",
+        ),
+        (
+            {"L1": "8", "B1": "a=F", "L2": "4", "A2": "ta", "L3": "o"},
+            "L[8]B[a=F]L[4]AtaL[o]",
+        ),
+        ({"L1": "8", "D1": "p=0.2", "L2": "o"}, "L[8]D[p=0.2]L[o]"),
+    ],
+)
+def test_bolt_from_params_emits_current_order(
+    params: dict[str, str], expected: str
+) -> None:
+    assert bolt_from_params(params) == expected
 
 
-def test_build_three_layer():
-    """Test build with a three-layer BOLT string."""
-    nnstring = "L[d*2]AreL[d*0.5]AreL[o]"
-    d, o = 64, 10
-
-    model = build(nnstring, d, o)
-
-    assert isinstance(model, nn.Sequential)
-    assert len(model) == 5
-    assert isinstance(model[0], nn.Linear)
-    assert model[0].in_features == 64
-    assert model[0].out_features == 128
-    assert isinstance(model[1], nn.ReLU)
-    assert isinstance(model[2], nn.Linear)
-    assert model[2].in_features == 128
-    assert model[2].out_features == 32
-    assert isinstance(model[3], nn.ReLU)
-    assert isinstance(model[4], nn.Linear)
-    assert model[4].in_features == 32
-    assert model[4].out_features == 10
+def test_bolt_from_params_requires_output_final_layer() -> None:
+    with pytest.raises(ValueError, match="Final layer must go to o"):
+        bolt_from_params({"L1": "8"})
 
 
-def test_describe_valid():
-    """Test describe with valid BOLT string."""
-    nnstring = "L[o]AreD[p=0.5]"
-    d, o = 64, 10
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"L1": "o", "D1": "p=0.2"},
+        {"L1": "8", "L2": "o", "D2": "p=0.2"},
+        {"L1": "8", "L2": "4", "L3": "o", "D3": "p=0.2"},
+    ],
+)
+def test_bolt_from_params_rejects_dropout_on_final_layer(
+    params: dict[str, str],
+) -> None:
+    with pytest.raises(ValueError, match="Final layer must not have dropout"):
+        bolt_from_params(params)
 
-    description = describe(nnstring, d, o)
 
-    assert isinstance(description, str)
-    # The function `describe` needs implementation to return a description
-    # Once implemented, add specific checks here
+@pytest.mark.xfail(
+    strict=True,
+    reason="named-arg values are eval()'d; 'tanh' is an undefined name",
+)
+@pytest.mark.parametrize("option", ["tanh", "none"])
+def test_gelu_accepts_string_approximation_option(option: str) -> None:
+    layer = build(f"Age[a={option}]", 8, 2)[0]
+    assert isinstance(layer, nn.GELU)
+    assert layer.approximate == option
 
 
-def test_describe_invalid_component():
-    """Test describe with an invalid component."""
-    nnstring = "X[o]"
-    d, o = 64, 10
+@pytest.mark.xfail(
+    strict=True,
+    reason="shrink activation named-argument metadata is not a mapping",
+)
+@pytest.mark.parametrize(
+    ("code", "layer_type"), [("ss", nn.Softshrink), ("hs", nn.Hardshrink)]
+)
+def test_shrink_activation_accepts_lambd_argument(
+    code: str, layer_type: type[nn.Module]
+) -> None:
+    layer = build(f"A{code}[l=0.4]", 8, 2)[0]
+    assert isinstance(layer, layer_type)
+    assert layer.lambd == 0.4
 
-    with pytest.raises(ValueError, match="Unrecognized component 'X'"):
-        describe(nnstring, d, o)
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="four-layer final-dropout validation checks D3 instead of D4",
+)
+def test_four_layer_params_reject_dropout_on_final_layer() -> None:
+    with pytest.raises(ValueError, match="Final layer must not have dropout"):
+        bolt_from_params({"L1": "8", "L2": "6", "L3": "4", "L4": "o", "D4": "p=0.2"})
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="four-layer final-dropout validation checks D3 instead of D4",
+)
+def test_four_layer_params_allow_dropout_on_penultimate_layer() -> None:
+    assert (
+        bolt_from_params({"L1": "8", "L2": "6", "L3": "4", "D3": "p=0.2", "L4": "o"})
+        == "L[8]L[6]L[4]D[p=0.2]L[o]"
+    )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="bolt_from_params ignores L5 and later layers",
+)
+def test_five_layer_params_emit_all_layers() -> None:
+    assert (
+        bolt_from_params({"L1": "8", "L2": "6", "L3": "4", "L4": "2", "L5": "o"})
+        == "L[8]L[6]L[4]L[2]L[o]"
+    )
