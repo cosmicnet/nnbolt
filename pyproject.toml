@@ -15,7 +15,7 @@ dev = ["ruff", "mypy", "pytest", "pytest-cov", "hypothesis", "pre-commit"]
 docs = ["sphinx", "furo", "numpydoc"]
 
 [tool.hatch.build.targets.wheel]
-include = ["nnbolt.py"]
+packages = ["src/nnbolt"]
 
 [tool.ruff]
 line-length = 88
@@ -31,9 +31,14 @@ convention = "numpy"
 "tests/*" = [
     "D",
 ]
-"nnbolt.py" = [
-    "D205", # Normalize legacy docstring structure during WO-12.
+"src/nnbolt/metadata.py" = [
+    "E501", # Wrap legacy comments during WO-12.
+]
+"src/nnbolt/parser.py" = [
     "E501", # Wrap legacy comments, docstrings, and messages during WO-12.
+]
+"src/nnbolt/torch_builder.py" = [
+    "D205", # Normalize legacy docstring structure during WO-12.
 ]
 
 [tool.mypy]
@@ -41,7 +46,12 @@ warn_unused_ignores = true
 disallow_untyped_defs = true
 
 [[tool.mypy.overrides]]
-module = "nnbolt"
+module = [
+    "nnbolt.metadata",
+    "nnbolt.params",
+    "nnbolt.parser",
+    "nnbolt.torch_builder",
+]
 # Remove these legacy-module relaxations during the WO-12 strictness ratchet.
 disallow_untyped_defs = false
 ignore_errors = true
