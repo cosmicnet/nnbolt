@@ -1,22 +1,16 @@
 """Define torch-free NNBOLT syntax metadata.
 
 bolt_meta
-    Store component names, arguments, and backend attribute names.
+    Store component names, arguments, shape rules, and backend attribute names.
 """
 
 bolt_meta = {
     "L": {
         "name": "Linear",
+        "shape_rule": "linear",
         "arg": {
             "req": True,
-            "previous": {
-                "type": "fixed",
-                "index": 0,
-                "key": "L",
-                "method": "prepend",
-            },
             "fixed": [
-                #                r'(d|\d+)(\*\d{1}(\.{0,1}\d{1,2})?)?$',
                 r"(d|o|\d+)(\*\d{1}(\.{0,1}\d{1,2})?)?$",
             ],
             "named": {
@@ -30,15 +24,10 @@ bolt_meta = {
     },
     "B": {
         "name": "BatchNorm1d",
+        "shape_rule": "size_from_shape",
         "arg": {
-            "req": False,  # Only named parameters are optional
-            "previous": {
-                "type": "fixed",
-                "index": 0,  # Get output dimension from previous Linear (tracker stores just output)
-                "key": "L",
-                "method": "prepend",  # Always prepend size from previous layer
-            },
-            "fixed": [],  # Needs empty fixed to allow previous to work
+            "req": False,
+            "fixed": [],
             "named": {
                 "e": {
                     "key": "eps",
@@ -62,6 +51,7 @@ bolt_meta = {
     },
     "A": {
         "name": "Activation",
+        "shape_rule": "preserve",
         "enum": {
             "re": {
                 "name": "ReLU",
@@ -169,6 +159,7 @@ bolt_meta = {
     },
     "D": {
         "name": "Dropout",
+        "shape_rule": "preserve",
         "arg": {
             "req": False,
             "named": {

@@ -31,14 +31,8 @@ convention = "numpy"
 "tests/*" = [
     "D",
 ]
-"src/nnbolt/metadata.py" = [
-    "E501", # Wrap legacy comments during WO-12.
-]
 "src/nnbolt/parser.py" = [
     "E501", # Wrap legacy comments, docstrings, and messages during WO-12.
-]
-"src/nnbolt/torch_builder.py" = [
-    "D205", # Normalize legacy docstring structure during WO-12.
 ]
 
 [tool.mypy]
@@ -58,5 +52,5 @@ ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=95"
+addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=100"
 # Ratchet the coverage floor upward as coverage grows; never lower it.

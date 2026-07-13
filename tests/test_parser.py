@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from nnbolt import build, describe, parse_arg, parse_component
+from nnbolt import ParseError, build, describe, parse_arg, parse_component
 
 
 @pytest.mark.parametrize(
@@ -14,7 +14,7 @@ from nnbolt import build, describe, parse_arg, parse_component
         (
             "L[o]AreD[p=0.5]",
             [
-                {"type": "L", "arg": "d,o"},
+                {"type": "L", "arg": "o"},
                 {"type": "A", "enum": "re"},
                 {"type": "D", "arg": "p=0.5"},
             ],
@@ -22,9 +22,9 @@ from nnbolt import build, describe, parse_arg, parse_component
         (
             "L[d*2]AreL[o]",
             [
-                {"type": "L", "arg": "d,d*2"},
+                {"type": "L", "arg": "d*2"},
                 {"type": "A", "enum": "re"},
-                {"type": "L", "arg": "d*2,o"},
+                {"type": "L", "arg": "o"},
             ],
         ),
     ],
@@ -108,7 +108,41 @@ def test_describe_rejects_invalid_component() -> None:
         describe("X[o]", 64, 10)
 
 
+@pytest.mark.parametrize(
+    ("nnstring", "character"),
+    [
+        ("Are1L[o]", "1"),
+        ("A1", "1"),
+        ("(L[o]", "("),
+        ("L[o])", ")"),
+        ("L[(]", "("),
+    ],
+)
+def test_parse_component_rejects_reserved_syntax(nnstring: str, character: str) -> None:
+    message = f"Character '{character}'"
+    with pytest.raises(ParseError, match=re.escape(message)):
+        parse_component(nnstring)
+
+
 def test_parse_arg_rejects_unknown_value_symbol() -> None:
     metadata = {"name": "Example", "arg": {"fixed": [r"[a-z]$"]}}
     with pytest.raises(ValueError, match="Unknown argument value 'x'"):
         parse_arg("x", metadata, 8, 2)
+
+
+@pytest.mark.parametrize(
+    ("arg_string", "pattern", "message"),
+    [
+        ("x=T", r"[a-z]$", "Invalid positional argument 'x=T' at position 0"),
+        ("3", r"[a-z]$", "Invalid value '3' at position 0"),
+        ("", r".*", "Missing argument at position 0"),
+        ("d,y", r"[a-z]$", "Unexpected argument 'y' at position 1"),
+    ],
+)
+def test_parse_arg_rejects_invalid_positional_arguments(
+    arg_string: str, pattern: str, message: str
+) -> None:
+    metadata = {"name": "Example", "arg": {"fixed": [pattern]}}
+
+    with pytest.raises(ValueError, match=re.escape(message)):
+        parse_arg(arg_string, metadata, 8, 2)

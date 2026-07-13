@@ -53,7 +53,7 @@ sys.modules["torch"] = None
 
 import nnbolt
 
-assert nnbolt.parse_component("L[o]") == [{"type": "L", "arg": "d,o"}]
+assert nnbolt.parse_component("L[o]") == [{"type": "L", "arg": "o"}]
 assert nnbolt.bolt_from_params({"L1": "o"}) == "L[o]"
 
 try:

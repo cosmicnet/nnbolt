@@ -8,11 +8,12 @@ describe
     Generate a verbose architecture description.
 """
 
-import copy
 import re
 
 from .errors import ArgumentError, ParseError
 from .metadata import bolt_meta
+
+_RESERVED_COMPONENT_CHARACTERS = frozenset("()0123456789")
 
 # Example BOLT strings
 # L[o,b=T]
@@ -22,7 +23,7 @@ from .metadata import bolt_meta
 # L[d]D[p=0.5]AreL[d]D[p=0.5]L[o]
 # L[d*1.2]D[p=0.5]AreL[d*0.8]D[p=0.5]AreL[o]
 
-# With BatchNorm (size automatically inferred from previous layer):
+# With BatchNorm (size automatically inferred from the running shape):
 # L[d]BAreL[o]
 # L[d]B[a=T]AreL[d]B[a=T]AreL[o]
 # L[d]BD[p=0.5]AreL[o]
@@ -31,33 +32,37 @@ from .metadata import bolt_meta
 
 
 def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
-    """
-    Break the NNBOLT string into a list of components with their types, enums, and arguments.
+    """Break an architecture string into component dictionaries.
 
-    :param nnstring: The NNBOLT string of the neural network architecture.
-    :type nnstring: str
-    :return: A list of parsed components.
-    :rtype: List[Dict[str, Union[str, Dict[str, str]]]]
-    :raises ValueError: If the syntax is invalid or unrecognized components are found.
+    Parameters
+    ----------
+    nnstring : str
+        NNBOLT neural-network architecture string.
+
+    Returns
+    -------
+    list[dict[str, str or dict[str, str]]]
+        Parsed component types, enum codes, and unmodified argument strings.
+
+    Raises
+    ------
+    ParseError
+        If component syntax is invalid, incomplete, or reserved.
     """
     com_list = []
     nniter = iter(nnstring)
     this_com = ""
     next_char = ""
     i = 0
-    previous = {
-        "L": {
-            "arg": {
-                "fixed": ["d"],
-            }
-        }
-    }
     while True:
         i += 1
         char = next_char or next(nniter, "")
         if char == "":
             break
         next_char = next(nniter, "")
+
+        if char in _RESERVED_COMPONENT_CHARACTERS:
+            raise _reserved_syntax_error(char, i, nnstring)
 
         if char.isupper():
             this_com = {"type": char}
@@ -72,6 +77,8 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
 
             if "enum" in inf:
                 enum_str = ""
+                if next_char in _RESERVED_COMPONENT_CHARACTERS:
+                    raise _reserved_syntax_error(next_char, i + 1, nnstring)
                 if next_char.islower():
                     while next_char.islower():
                         i += 1
@@ -98,6 +105,8 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
                     i += 1
                     next_char = next(nniter)
                     while next_char != "]":
+                        if next_char in "()":
+                            raise _reserved_syntax_error(next_char, i + 1, nnstring)
                         arg_str += next_char
                         i += 1
                         next_char = next(nniter, "")
@@ -113,31 +122,6 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
                         f"Missing required arguments for component '{char}' at position {i}. "
                         f"Input so far: '{nnstring[:i]}'"
                     )
-                if "previous" in inf["arg"]:
-                    # Get the previous argument
-                    prev = inf["arg"]["previous"]
-                    prev_arg = previous[prev["key"]]["arg"][prev["type"]]
-                    if prev["type"] == "fixed":
-                        # Get previous value
-                        prev_value = prev_arg[prev["index"]]
-                        # Update tracker with new value for next layer
-                        if char == "L":
-                            previous[prev["key"]]["arg"][prev["type"]] = arg_str.split(
-                                ","
-                            )
-                        if prev["method"] == "prepend":
-                            arg_str = ",".join([prev_value, arg_str])
-                        else:
-                            raise ParseError(
-                                f"Previous arg type '{prev['type']}' method '{prev['method']}' not recognised for component '{char}' at position {i}. "
-                                f"Input so far: '{nnstring[:i]}'"
-                            )
-                    else:
-                        raise ParseError(
-                            f"Previous arg type {prev['type']} not recognised for component '{char}' at position {i}. "
-                            f"Input so far: '{nnstring[:i]}'"
-                        )
-
                 this_com["arg"] = arg_str
 
             com_list.append(this_com)
@@ -148,6 +132,29 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
             )
 
     return com_list
+
+
+def _reserved_syntax_error(character: str, position: int, nnstring: str) -> ParseError:
+    """Create an error for syntax reserved by the NNBOLT grammar.
+
+    Parameters
+    ----------
+    character : str
+        Reserved character encountered by the component parser.
+    position : int
+        One-based position of the character.
+    nnstring : str
+        Complete architecture string being parsed.
+
+    Returns
+    -------
+    ParseError
+        Error containing the reserved character and parsed prefix.
+    """
+    return ParseError(
+        f"Character '{character}' at position {position} is reserved for future "
+        f"syntax. Input so far: '{nnstring[:position]}'"
+    )
 
 
 def _parse_value(
@@ -173,7 +180,7 @@ def _parse_value(
 
     Raises
     ------
-    ValueError
+    ArgumentError
         If the validated value has no supported explicit representation.
     """
     if value_map is not None and value in value_map:
@@ -216,7 +223,43 @@ def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
 
     Raises
     ------
-    ValueError
+    ArgumentError
+        If an argument is missing, invalid, unknown, or unexpected.
+    """
+    return _parse_arg(arg_str, inf, d, o, position_offset=0)
+
+
+def _parse_arg(
+    arg_str: str,
+    inf: dict,
+    d: int,
+    o: int,
+    *,
+    position_offset: int,
+) -> tuple[list, dict]:
+    """Parse component arguments with a constructor-position offset.
+
+    Parameters
+    ----------
+    arg_str : str
+        String representation of the component arguments.
+    inf : dict
+        Metadata for the component.
+    d : int
+        Default dimensionality resolved by the ``d`` notation symbol.
+    o : int
+        Output dimensionality resolved by the ``o`` notation symbol.
+    position_offset : int
+        Number of constructor arguments inferred before the parsed arguments.
+
+    Returns
+    -------
+    arg_list, arg_dict : tuple[list, dict]
+        Positional and named arguments for the backend constructor.
+
+    Raises
+    ------
+    ArgumentError
         If an argument is missing, invalid, unknown, or unexpected.
     """
     symbols = {"d": d, "o": o}
@@ -225,19 +268,7 @@ def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
     arg_dict = {}
     argiter = iter(arg_in)
     arg = next(argiter)
-    pos = 0
-
-    # Previous arguments
-    if "previous" in inf["arg"]:
-        # Adjust inf so that fixed matches the pattern including previous
-
-        inf = copy.deepcopy(inf)
-        # Get regexp from metadata for the previous key
-        bolt_meta_prev = bolt_meta[inf["arg"]["previous"]["key"]]
-        if len(inf["arg"]["fixed"]) == 0:
-            inf["arg"]["fixed"].append(bolt_meta_prev["arg"]["fixed"][0])
-        else:
-            inf["arg"]["fixed"].insert(0, bolt_meta_prev["arg"]["fixed"][0])
+    pos = position_offset
 
     # Fixed arguments
     if "fixed" in inf["arg"]:
@@ -302,45 +333,44 @@ def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
 
 
 def describe(nnstring: str, d: int, o: int) -> str:
-    """
-    Generate a more verbose description of the NNBOLT string.
+    """Generate a verbose description of an architecture string.
 
-    :param nnstring: The NNBOLT string of the neural network architecture.
-    :type nnstring: str
-    :param d: Default dimensionality.
-    :type d: int
-    :param o: Output dimensionality.
-    :type o: int
-    :return: A description of the neural network architecture.
-    :rtype: str
+    Parameters
+    ----------
+    nnstring : str
+        NNBOLT neural-network architecture string.
+    d : int
+        Input width bound to the ``d`` notation symbol.
+    o : int
+        Output width bound to the ``o`` notation symbol.
+
+    Returns
+    -------
+    str
+        Newline-separated component descriptions with resolved arguments.
+
+    Raises
+    ------
+    ParseError
+        If component syntax is invalid, incomplete, or reserved.
+    ArgumentError
+        If a component argument or shape transition is invalid.
     """
+    from .shapes import resolve_components
+
     com_list = parse_component(nnstring)
     description = []
 
-    for com in com_list:
-        # Retrieve the component metadata
-        inf = bolt_meta[com["type"]]
+    for component in resolve_components(com_list, (d,), o):
+        layer_desc = component.metadata["name"]
 
-        # Handle enumerations for activation functions
-        if "enum" in com:
-            inf = inf["enum"][com["enum"]]
+        if component.args:
+            layer_desc += f"({', '.join(map(str, component.args))})"
 
-        # Extract the name of the layer
-        layer_name = inf.get("name", com["type"])
-
-        # Parse arguments for the component
-        arg_list, arg_dict = [], {}
-        if "arg" in com:
-            arg_list, arg_dict = parse_arg(com["arg"], inf, d, o)
-
-        # Build a descriptive line
-        layer_desc = layer_name
-
-        if arg_list:
-            layer_desc += f"({', '.join(map(str, arg_list))})"
-
-        if arg_dict:
-            named_args = ", ".join(f"{key}={value}" for key, value in arg_dict.items())
+        if component.kwargs:
+            named_args = ", ".join(
+                f"{key}={value}" for key, value in component.kwargs.items()
+            )
             layer_desc += f" [{named_args}]"
 
         description.append(layer_desc)
