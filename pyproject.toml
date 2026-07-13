@@ -34,7 +34,6 @@ convention = "numpy"
 "nnbolt.py" = [
     "D205", # Normalize legacy docstring structure during WO-12.
     "E501", # Wrap legacy comments, docstrings, and messages during WO-12.
-    "N806", # Normalize the legacy function-local constant during WO-12.
 ]
 
 [tool.mypy]

@@ -14,3 +14,4 @@ assistance.
 2026-07-12 | GPT-5.6 Sol Codex (OpenAI) | WO-01 packaging and tooling baseline | implemented packaging, quality-tool configuration, mechanical formatting, and verification
 2026-07-12 | GPT-5.6 Sol Codex (OpenAI) | WO-02 characterization and regression tests | rewrote test coverage for current behavior and known defects, updated quality configuration, and verified acceptance gates
 2026-07-12 | GPT-5.6 Sol Codex (OpenAI) | WO-03 parser safety and activation metadata | replaced dynamic argument evaluation with explicit parsing, repaired activation options, added logging, and promoted regression coverage
+2026-07-12 | GPT-5.6 Sol Codex (OpenAI) | WO-04 parameter-dictionary emitter | rewrote contiguous block handling and validation, added configurable caps, promoted regressions, and expanded tests

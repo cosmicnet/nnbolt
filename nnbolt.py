@@ -21,6 +21,8 @@ import torch.nn as nn
 
 _logger = logging.getLogger(__name__)
 
+DEFAULT_MAX_BLOCKS: int | None = None
+
 
 bolt_meta = {
     "L": {
@@ -574,43 +576,89 @@ def describe(nnstring: str, d: int, o: int) -> str:
     return "\n".join(description)
 
 
-def bolt_from_params(params: dict) -> str:
-    """
-    Generate a NNBOLT string representation from given parameters.
-    This allows NNBOLT to work with hyperparameter search such as Scikit Learn's
-    `GridSearchCV`, or when values are store in database columns.
+def bolt_from_params(
+    params: dict[str, str | None], *, max_blocks: int | None = None
+) -> str:
+    """Generate a NNBOLT string from a flat parameter dictionary.
 
-    :param params: A dictionary containing layer definitions, dropout, and activation specifications.
-    :type params: dict
-    :return: A string representing the neural network structure in BOLT syntax.
-    :rtype: str
-    :raises ValueError: If the final layer is not directed to output ('o') or if dropout is applied to the final layer.
+    Parameters
+    ----------
+    params : dict[str, str or None]
+        Layer and modifier values keyed by component letter and block index.
+        Unrelated keys are ignored, and ``None`` values are treated as absent.
+    max_blocks : int or None, optional
+        Maximum number of contiguous blocks to emit. ``None`` uses
+        ``DEFAULT_MAX_BLOCKS``.
+
+    Returns
+    -------
+    str
+        Neural network structure in NNBOLT syntax.
+
+    Raises
+    ------
+    ValueError
+        If notation keys are orphaned or out of range, the block limit is
+        exceeded, or the final layer is invalid.
     """
-    bolt_str = ""
-    l_size = "d"
-    MAX_LAYERS = 3
-    for i in range(1, MAX_LAYERS + 2):
-        if f"L{i}" not in params or params[f"L{i}"] is None:
-            break
-        bolt_str += f"L[{params[f'L{i}']}]"
-        # Remove any named params
-        l_arg = params[f"L{i}"].split(",")
-        l_size = l_arg[0]
-        if f"B{i}" in params and params[f"B{i}"] is not None:
-            # BatchNorm never takes size parameter, only named params
-            if params[f"B{i}"] == "" or params[f"B{i}"].strip() == "":
-                bolt_str += "B"
-            else:
-                # Only named parameters allowed
-                bolt_str += f"B[{params[f'B{i}']}]"
-        if f"D{i}" in params and params[f"D{i}"] is not None:
-            bolt_str += f"D[{params[f'D{i}']}]"
-        if f"A{i}" in params and params[f"A{i}"] is not None:
-            bolt_str += f"A{params[f'A{i}']}"
-    if l_size != "o":
+    block_indices = []
+    block_index = 1
+    while params.get(f"L{block_index}") is not None:
+        block_indices.append(block_index)
+        block_index += 1
+
+    invalid_keys = []
+    for key, value in params.items():
+        if value is None or not isinstance(key, str):
+            continue
+        match = re.fullmatch(r"[LBDA](\d+)", key)
+        if match is None:
+            continue
+        key_index = int(match.group(1))
+        has_layer = params.get(f"L{key_index}") is not None
+        if (
+            key_index == 0
+            or key_index > len(block_indices)
+            or (key[0] != "L" and not has_layer)
+        ):
+            invalid_keys.append(key)
+
+    if invalid_keys:
+        invalid_key_list = ", ".join(sorted(invalid_keys))
+        raise ValueError(f"Orphaned or out-of-range notation keys: {invalid_key_list}")
+
+    block_limit = DEFAULT_MAX_BLOCKS if max_blocks is None else max_blocks
+    if block_limit is not None and len(block_indices) > block_limit:
+        raise ValueError(f"Number of blocks exceeds max_blocks limit {block_limit}")
+
+    final_index = len(block_indices)
+    final_layer = params.get(f"L{final_index}")
+    if final_layer is None or final_layer.split(",")[0] != "o":
         raise ValueError("Final layer must go to o")
-    if f"D{i - 1}" in params and params[f"D{i - 1}"] is not None:
+    final_dropout = params.get(f"D{final_index}")
+    if final_dropout is not None:
         raise ValueError(
-            f"Final layer must not have dropout. D{i - 1} is {params[f'D{i - 1}']}"
+            f"Final layer must not have dropout. D{final_index} is {final_dropout}"
         )
-    return bolt_str
+
+    bolt_parts = []
+    for index in block_indices:
+        layer = params[f"L{index}"]
+        bolt_parts.append(f"L[{layer}]")
+
+        batch_norm = params.get(f"B{index}")
+        if batch_norm is not None:
+            if batch_norm.strip() == "":
+                bolt_parts.append("B")
+            else:
+                bolt_parts.append(f"B[{batch_norm}]")
+
+        dropout = params.get(f"D{index}")
+        if dropout is not None:
+            bolt_parts.append(f"D[{dropout}]")
+
+        activation = params.get(f"A{index}")
+        if activation is not None:
+            bolt_parts.append(f"A{activation}")
+
+    return "".join(bolt_parts)
