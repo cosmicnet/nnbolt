@@ -136,7 +136,13 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 - After any substantive AI contribution (new module, significant refactor, test
   scaffolding, generated docs), append one line to `AI_USAGE.md`:
   `YYYY-MM-DD | tool + version | scope (files/feature) | nature of assistance`.
-- Append-only. Never edit or delete existing entries.
+- Identify yourself precisely: the exact model name and version in use, never a
+  product family name. If a prior `AI_USAGE.md` entry was made by the same tool
+  and model, reuse its identifier string verbatim; if you cannot determine your
+  precise identity, ask the human owner instead of guessing. The commit
+  message's `Co-Authored-By` trailer uses the same identifier.
+- Append-only. Never edit or delete existing entries. Date entries the day the
+  work is actually done.
 
 ## Secrets
 
