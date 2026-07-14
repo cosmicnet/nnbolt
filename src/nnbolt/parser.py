@@ -221,9 +221,9 @@ def _parse_value(
             raise ArgumentError("The 'd' symbol requires a rank-1 input shape.")
         base_value = symbols[base] if base in symbols else int(base)
         return int(base_value * float(multiplier))
-    if re.fullmatch(r"\d+", value):
+    if re.fullmatch(r"-?\d+", value):
         return int(value)
-    if re.fullmatch(r"\d+\.\d*", value):
+    if re.fullmatch(r"-?\d+\.\d*", value):
         return float(value)
     raise ArgumentError(f"Unknown argument value '{value}'.")
 

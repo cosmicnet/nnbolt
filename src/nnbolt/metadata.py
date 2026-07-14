@@ -2,6 +2,22 @@
 
 bolt_meta
     Store component names, arguments, shape rules, and backend attribute names.
+
+Notes
+-----
+The twenty-four activation codes are permanent notation; renaming any code is a
+breaking language change. Codes generally use the first letter for the modifier
+(``h`` hard, ``l`` log or leaky, ``s`` soft, ``t`` tanh, and ``r`` ReLU-family)
+and the second for the base function (``r`` relu, ``s`` shrink, ``g`` sigmoid,
+``w`` swish, ``t`` tanh, ``m`` softmax, ``p`` plus, and ``n`` sign). This gives
+the pairs ``sw``/``hw`` (SiLU-as-Swish/Hardswish), ``hg``/``lg``
+(Hardsigmoid/LogSigmoid, because ``hs`` already denotes Hardshrink), and
+``sm``/``lm`` (Softmax/LogSoftmax). The irregular code ``rs`` uses ``s`` for
+"six", while ``l`` means leaky in ``lr`` and log in ``lg``/``lm``.
+
+GLU is deliberately excluded because it changes the running width and requires a
+dedicated shape rule. Threshold is excluded because it has two required arguments
+and is rarely used.
 """
 
 bolt_meta: dict[str, dict] = {
@@ -159,6 +175,151 @@ bolt_meta: dict[str, dict] = {
             "ts": {
                 "name": "TanhShrink",
                 "torch": "Tanhshrink",
+            },
+            "sw": {
+                "name": "SiLU",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "SiLU",
+            },
+            "mi": {
+                "name": "Mish",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "Mish",
+            },
+            "sp": {
+                "name": "Softplus",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "b": {
+                            "key": "beta",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                        },
+                        "t": {
+                            "key": "threshold",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                        },
+                    },
+                },
+                "torch": "Softplus",
+            },
+            "sn": {
+                "name": "Softsign",
+                "torch": "Softsign",
+            },
+            "ht": {
+                "name": "Hardtanh",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "n": {
+                            "key": "min_val",
+                            "value": r"-?\d+(\.\d*)?$",
+                        },
+                        "x": {
+                            "key": "max_val",
+                            "value": r"-?\d+(\.\d*)?$",
+                        },
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "Hardtanh",
+            },
+            "hw": {
+                "name": "Hardswish",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "Hardswish",
+            },
+            "hg": {
+                "name": "Hardsigmoid",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "Hardsigmoid",
+            },
+            "lg": {
+                "name": "LogSigmoid",
+                "torch": "LogSigmoid",
+            },
+            "ce": {
+                "name": "CELU",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "a": {
+                            "key": "alpha",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                        },
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "CELU",
+            },
+            "rr": {
+                "name": "RReLU",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "l": {
+                            "key": "lower",
+                            "value": r"(1|0\.\d{1,2})$",
+                        },
+                        "u": {
+                            "key": "upper",
+                            "value": r"(1|0\.\d{1,2})$",
+                        },
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "RReLU",
+            },
+            "rs": {
+                "name": "ReLU6",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "i": {"key": "inplace", "value": r"(T|F)"},
+                    },
+                },
+                "torch": "ReLU6",
+            },
+            "sm": {
+                "name": "Softmax",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "d": {"key": "dim", "value": r"-?\d+$"},
+                    },
+                },
+                "torch": "Softmax",
+            },
+            "lm": {
+                "name": "LogSoftmax",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "d": {"key": "dim", "value": r"-?\d+$"},
+                    },
+                },
+                "torch": "LogSoftmax",
             },
         },
     },

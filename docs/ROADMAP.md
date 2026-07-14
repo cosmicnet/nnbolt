@@ -44,7 +44,7 @@ Python ≥ 3.10.
 | 05 | Restructure as a src-layout package with an exception hierarchy | `refactor:` | done |
 | 06 | Shape engine: shape-tuple tracking with rank-driven rules | `feat:` | done |
 | 07 | Convolutional components: conv, pooling, flatten, spatial dropout | `feat:` | done |
-| 08 | Expand the activation set; freeze the code table | `feat:` | pending |
+| 08 | Expand the activation set; freeze the code table | `feat:` | done |
 | 09 | Generalize `from_params` to conv blocks; add `to_params` | `feat:` | pending |
 | 10 | Formal grammar (EBNF + reserved syntax) and property-based tests | `docs:` | pending |
 | 11 | Public API polish (`build`, `parse`, `validate`, `describe`, params) | `feat!:` | pending |

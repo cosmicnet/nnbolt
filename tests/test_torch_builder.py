@@ -24,6 +24,19 @@ from nnbolt import ArgumentError, BuildError, ParseError, bolt_meta, build, desc
         ("ts", nn.Tanhshrink),
         ("ss", nn.Softshrink),
         ("hs", nn.Hardshrink),
+        ("sw", nn.SiLU),
+        ("mi", nn.Mish),
+        ("sp", nn.Softplus),
+        ("sn", nn.Softsign),
+        ("ht", nn.Hardtanh),
+        ("hw", nn.Hardswish),
+        ("hg", nn.Hardsigmoid),
+        ("lg", nn.LogSigmoid),
+        ("ce", nn.CELU),
+        ("rr", nn.RReLU),
+        ("rs", nn.ReLU6),
+        ("sm", nn.Softmax),
+        ("lm", nn.LogSoftmax),
     ],
 )
 def test_builds_supported_activation(code: str, layer_type: type[nn.Module]) -> None:
@@ -44,6 +57,62 @@ def test_builds_activation_named_arguments(
     nnstring: str, attribute: str, expected: object
 ) -> None:
     assert getattr(build(nnstring, 8, 2)[0], attribute) == expected
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "attributes"),
+    [
+        ("Asw[i=T]", {"inplace": True}),
+        ("Ami[i=T]", {"inplace": True}),
+        ("Asp[b=2.5,t=5.5]", {"beta": 2.5, "threshold": 5.5}),
+        ("Aht[n=-1,x=1,i=T]", {"min_val": -1, "max_val": 1, "inplace": True}),
+        ("Aht[n=-1.5]", {"min_val": -1.5}),
+        ("Ahw[i=T]", {"inplace": True}),
+        ("Ahg[i=T]", {"inplace": True}),
+        ("Ace[a=2.5,i=T]", {"alpha": 2.5, "inplace": True}),
+        ("Arr[l=0.1,u=0.9,i=T]", {"lower": 0.1, "upper": 0.9, "inplace": True}),
+        ("Ars[i=T]", {"inplace": True}),
+        ("Asm[d=-1]", {"dim": -1}),
+        ("Alm[d=-1]", {"dim": -1}),
+    ],
+)
+def test_builds_new_activation_named_arguments(
+    nnstring: str,
+    attributes: dict[str, object],
+) -> None:
+    layer = build(nnstring, 8, 2)[0]
+
+    for attribute, expected in attributes.items():
+        actual = getattr(layer, attribute)
+        assert actual == expected
+        assert type(actual) is type(expected)
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "argument"),
+    [
+        ("Asw[i=1]", "i=1"),
+        ("Asp[b=0]", "b=0"),
+        ("Aht[n=negative]", "n=negative"),
+        ("Arr[u=1.1]", "u=1.1"),
+        ("Asm[d=-1.5]", "d=-1.5"),
+    ],
+)
+def test_new_activation_regexes_reject_invalid_values(
+    nnstring: str,
+    argument: str,
+) -> None:
+    with pytest.raises(
+        ArgumentError,
+        match=rf"Invalid named argument '{re.escape(argument)}'",
+    ):
+        build(nnstring, 8, 2)
+
+
+def test_activation_metadata_has_no_minimum_torch_version() -> None:
+    assert all(
+        "min_torch" not in metadata for metadata in bolt_meta["A"]["enum"].values()
+    )
 
 
 @pytest.mark.parametrize(
@@ -173,6 +242,41 @@ def test_build_rejects_unavailable_torch_layer(
         BuildError, match=r"PyTorch layer 'UnavailableLayer' is unavailable\."
     ):
         build("L[o]", 8, 2)
+
+
+@pytest.mark.parametrize(
+    ("metadata", "message"),
+    [
+        (
+            {"name": "Unavailable", "torch": "UnavailableLayer"},
+            "PyTorch layer 'UnavailableLayer' is unavailable.",
+        ),
+        (
+            {
+                "name": "VersionedUnavailable",
+                "torch": "UnavailableLayer",
+                "min_torch": "2.1",
+            },
+            "PyTorch layer 'UnavailableLayer' is unavailable. "
+            "It requires PyTorch 2.1 or later.",
+        ),
+    ],
+)
+def test_build_reports_synthetic_activation_availability(
+    monkeypatch: pytest.MonkeyPatch,
+    metadata: dict[str, str],
+    message: str,
+) -> None:
+    monkeypatch.setitem(bolt_meta["A"]["enum"], "zz", metadata)
+
+    with pytest.raises(BuildError, match=re.escape(message)):
+        build("Azz", 8, 2)
+
+
+def test_describe_includes_new_activation_name_and_arguments() -> None:
+    description = describe("Aht[n=-1,x=1]", 8, 2)
+
+    assert description == "Hardtanh [min_val=-1, max_val=1]"
 
 
 @pytest.mark.parametrize(

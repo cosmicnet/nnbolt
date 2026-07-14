@@ -18,3 +18,4 @@ assistance.
 2026-07-13 | GPT-5.6 Sol Codex (OpenAI) | WO-05 package restructure | moved the library to a typed src-layout package, introduced public exceptions and lazy PyTorch loading, reorganized tests, and verified packaging and quality gates
 2026-07-13 | GPT-5.6 Sol Codex (OpenAI) | WO-06 shape engine | implemented metadata-driven shape propagation, purified component parsing, integrated constructor resolution, added tests, and ratcheted coverage
 2026-07-14 | GPT-5.6 Sol Codex (OpenAI) | WO-07 convolutional components | implemented rank-driven convolution, pooling, flatten, spatial dropout, shape propagation, and golden coverage
+2026-07-15 | GPT-5.6 Sol Codex (OpenAI) | WO-08 activation expansion | expanded and froze activation metadata, added signed numeric parsing and version availability messaging, and verified coverage

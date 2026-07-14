@@ -51,7 +51,11 @@ def build(nnstring: str, d: int | tuple[int, ...], o: int) -> nn.Sequential:
         try:
             layer_type = getattr(nn, torch_name)
         except AttributeError as error:
-            raise BuildError(f"PyTorch layer '{torch_name}' is unavailable.") from error
+            message = f"PyTorch layer '{torch_name}' is unavailable."
+            min_torch = component.metadata.get("min_torch")
+            if min_torch is not None:
+                message += f" It requires PyTorch {min_torch} or later."
+            raise BuildError(message) from error
         seq_list.append(layer_type(*component.args, **component.kwargs))
     model = nn.Sequential(*seq_list)
     return model

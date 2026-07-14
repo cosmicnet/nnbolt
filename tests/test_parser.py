@@ -76,7 +76,8 @@ def test_parse_component_rejects_unknown_optional_enum() -> None:
             "Axx",
             "Unrecognized enum string 'xx' for component 'A' at position 3. Valid "
             "enums are: ['re', 'lr', 'ge', 'el', 'se', 'pr', 'si', 'ta', 'ss', "
-            "'hs', 'ts']. Input so far: 'Axx'",
+            "'hs', 'ts', 'sw', 'mi', 'sp', 'sn', 'ht', 'hw', 'hg', 'lg', 'ce', "
+            "'rr', 'rs', 'sm', 'lm']. Input so far: 'Axx'",
         ),
         (
             "A",
