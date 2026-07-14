@@ -68,3 +68,98 @@ def test_resolver_rejects_unknown_metadata_rule(
 
     with pytest.raises(ArgumentError, match="Unknown shape rule 'unknown'"):
         list(resolve_components(parse_component("D"), (3,), 2))
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "shape", "expected_shape"),
+    [
+        ("C[5,k=3,s=2,p=1]", (3, 11, 13), (5, 6, 7)),
+        ("Pm[k=3,s=2,p=1]", (4, 11, 13), (4, 6, 7)),
+        ("Pa[k=3,s=2,p=1]", (4, 11, 13), (4, 6, 7)),
+        ("Pm[k=3]", (4, 10, 11), (4, 3, 3)),
+        ("Pq[2]", (4, 10, 11), (4, 2, 2)),
+    ],
+)
+def test_spatial_rules_propagate_shapes(
+    nnstring: str,
+    shape: tuple[int, ...],
+    expected_shape: tuple[int, ...],
+) -> None:
+    component = next(resolve_components(parse_component(nnstring), shape, 2))
+
+    assert component.output_shape == expected_shape
+
+
+def test_convolution_resolves_constructor_arguments() -> None:
+    component = next(
+        resolve_components(
+            parse_component("C[6,k=3,s=2,p=1,g=2]"),
+            (4, 12),
+            2,
+        )
+    )
+
+    assert component.args == (4, 6)
+    assert component.kwargs == {
+        "kernel_size": 3,
+        "stride": 2,
+        "padding": 1,
+        "groups": 2,
+    }
+    assert component.output_shape == (6, 6)
+
+
+@pytest.mark.parametrize(
+    ("shape", "expected_shape"),
+    [
+        ((7,), (7,)),
+        ((2, 3), (6,)),
+        ((2, 3, 4), (24,)),
+        ((2, 3, 4, 5), (120,)),
+    ],
+)
+def test_flatten_collapses_every_rank(
+    shape: tuple[int, ...], expected_shape: tuple[int, ...]
+) -> None:
+    component = next(resolve_components(parse_component("F"), shape, 2))
+
+    assert component.args == ()
+    assert component.kwargs == {}
+    assert component.output_shape == expected_shape
+
+
+def test_spatial_arithmetic_rejects_dimension_collapse() -> None:
+    message = (
+        "Convolution' collapses spatial dimension 1: input=2, kernel_size=3, "
+        "stride=1, padding=0 gives output=0"
+    )
+    with pytest.raises(ArgumentError, match=message):
+        list(resolve_components(parse_component("C[4,k=3]"), (3, 2, 5), 2))
+
+
+@pytest.mark.parametrize("nnstring", ["C[4]", "Pm", "Pa"])
+def test_spatial_components_require_kernel_size(nnstring: str) -> None:
+    with pytest.raises(ArgumentError, match="required named argument 'k'"):
+        list(resolve_components(parse_component(nnstring), (3, 8), 2))
+
+
+@pytest.mark.parametrize(
+    "nnstring",
+    ["C[4,k=3]", "Pm[k=2]", "Pa[k=2]", "Pq[2]", "Ds"],
+)
+def test_spatial_components_reject_rank_one(nnstring: str) -> None:
+    with pytest.raises(ArgumentError, match="requires a spatial shape"):
+        list(resolve_components(parse_component(nnstring), (8,), 2))
+
+
+def test_rank_keyed_family_rejects_unsupported_high_rank() -> None:
+    with pytest.raises(ArgumentError, match=r"does not support rank 5"):
+        list(resolve_components(parse_component("B"), (2, 3, 4, 5, 6), 2))
+
+
+@pytest.mark.parametrize("nnstring", ["FL[d]", "FL[d*2]"])
+def test_d_symbol_remains_unavailable_after_flattening_shaped_input(
+    nnstring: str,
+) -> None:
+    with pytest.raises(ArgumentError, match="symbol requires a rank-1 input"):
+        list(resolve_components(parse_component(nnstring), (3, 4), 2))

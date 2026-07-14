@@ -10,20 +10,20 @@ import torch.nn as nn
 
 from .errors import BuildError
 from .parser import parse_component
-from .shapes import resolve_components
+from .shapes import _normalize_input_shape, resolve_components
 
 _logger = logging.getLogger(__name__)
 
 
-def build(nnstring: str, d: int, o: int) -> nn.Sequential:
+def build(nnstring: str, d: int | tuple[int, ...], o: int) -> nn.Sequential:
     """Build a sequential PyTorch model from an architecture string.
 
     Parameters
     ----------
     nnstring : str
         NNBOLT neural-network architecture string.
-    d : int
-        Input width bound to the ``d`` notation symbol.
+    d : int or tuple[int, ...]
+        Input sample shape. An integer represents a rank-1 input width.
     o : int
         Output width bound to the ``o`` notation symbol.
 
@@ -44,10 +44,10 @@ def build(nnstring: str, d: int, o: int) -> nn.Sequential:
     com_list = parse_component(nnstring)
     _logger.debug("%s", com_list)
     seq_list = []
-    for component in resolve_components(com_list, (d,), o):
+    for component in resolve_components(com_list, _normalize_input_shape(d), o):
         _logger.debug("%s %s", component.args, component.kwargs)
 
-        torch_name = component.metadata["torch"]
+        torch_name = component.torch_name
         try:
             layer_type = getattr(nn, torch_name)
         except AttributeError as error:

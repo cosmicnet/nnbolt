@@ -84,20 +84,21 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
                         i += 1
                         enum_str += next_char
                         next_char = next(nniter, "")
-                else:
+                elif inf.get("enum_required", True):
                     raise ParseError(
                         f"Expected a lowercase character for enum after '{char}', found '{next_char}' at position {i}. "
                         f"Input so far: '{nnstring[:i]}'"
                     )
-                if enum_str in inf["enum"]:
-                    inf = inf["enum"][enum_str]
-                    this_com["enum"] = enum_str
-                else:
-                    raise ParseError(
-                        f"Unrecognized enum string '{enum_str}' for component '{char}' at position {i}. "
-                        f"Valid enums are: {list(inf['enum'].keys())}. "
-                        f"Input so far: '{nnstring[:i]}'"
-                    )
+                if enum_str:
+                    if enum_str in inf["enum"]:
+                        this_com["enum"] = enum_str
+                        inf = _component_metadata(this_com)
+                    else:
+                        raise ParseError(
+                            f"Unrecognized enum string '{enum_str}' for component '{char}' at position {i}. "
+                            f"Valid enums are: {list(inf['enum'].keys())}. "
+                            f"Input so far: '{nnstring[:i]}'"
+                        )
 
             if "arg" in inf:
                 arg_str = ""
@@ -132,6 +133,27 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
             )
 
     return com_list
+
+
+def _component_metadata(
+    component: dict[str, str | dict[str, str]],
+) -> dict:
+    """Merge a component's letter metadata with its selected enum metadata.
+
+    Parameters
+    ----------
+    component : dict[str, str or dict[str, str]]
+        Parsed component containing a type and optional enum code.
+
+    Returns
+    -------
+    dict
+        Effective metadata with enum-level fields taking precedence.
+    """
+    metadata = bolt_meta[component["type"]]
+    if "enum" not in component:
+        return metadata
+    return {**metadata, **metadata["enum"][component["enum"]]}
 
 
 def _reserved_syntax_error(character: str, position: int, nnstring: str) -> ParseError:
@@ -187,12 +209,16 @@ def _parse_value(
         return value_map[value]
     if value in symbols:
         return symbols[value]
+    if value == "d":
+        raise ArgumentError("The 'd' symbol requires a rank-1 input shape.")
     if value == "T":
         return True
     if value == "F":
         return False
     if "*" in value:
         base, multiplier = value.split("*", 1)
+        if base == "d" and base not in symbols:
+            raise ArgumentError("The 'd' symbol requires a rank-1 input shape.")
         base_value = symbols[base] if base in symbols else int(base)
         return int(base_value * float(multiplier))
     if re.fullmatch(r"\d+", value):
@@ -232,7 +258,7 @@ def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
 def _parse_arg(
     arg_str: str,
     inf: dict,
-    d: int,
+    d: int | None,
     o: int,
     *,
     position_offset: int,
@@ -245,8 +271,9 @@ def _parse_arg(
         String representation of the component arguments.
     inf : dict
         Metadata for the component.
-    d : int
-        Default dimensionality resolved by the ``d`` notation symbol.
+    d : int or None
+        Default dimensionality resolved by the ``d`` notation symbol. ``None``
+        makes the symbol unavailable for shaped model inputs.
     o : int
         Output dimensionality resolved by the ``o`` notation symbol.
     position_offset : int
@@ -262,7 +289,9 @@ def _parse_arg(
     ArgumentError
         If an argument is missing, invalid, unknown, or unexpected.
     """
-    symbols = {"d": d, "o": o}
+    symbols = {"o": o}
+    if d is not None:
+        symbols["d"] = d
     arg_in = arg_str.split(",")
     arg_list = []
     arg_dict = {}
@@ -323,6 +352,14 @@ def _parse_arg(
             pos += 1
             arg = next(argiter, "")
 
+        for key, named_metadata in inf["arg"]["named"].items():
+            is_required = named_metadata.get("required")
+            backend_key = named_metadata["key"]
+            if is_required and backend_key not in arg_dict:
+                raise ArgumentError(
+                    f"Missing required named argument '{key}' for '{inf['name']}'."
+                )
+
     # Any unexpected arguments?
     if arg != "":
         raise ArgumentError(
@@ -332,15 +369,15 @@ def _parse_arg(
     return arg_list, arg_dict
 
 
-def describe(nnstring: str, d: int, o: int) -> str:
+def describe(nnstring: str, d: int | tuple[int, ...], o: int) -> str:
     """Generate a verbose description of an architecture string.
 
     Parameters
     ----------
     nnstring : str
         NNBOLT neural-network architecture string.
-    d : int
-        Input width bound to the ``d`` notation symbol.
+    d : int or tuple[int, ...]
+        Input sample shape. An integer represents a rank-1 input width.
     o : int
         Output width bound to the ``o`` notation symbol.
 
@@ -356,13 +393,13 @@ def describe(nnstring: str, d: int, o: int) -> str:
     ArgumentError
         If a component argument or shape transition is invalid.
     """
-    from .shapes import resolve_components
+    from .shapes import _normalize_input_shape, resolve_components
 
     com_list = parse_component(nnstring)
     description = []
 
-    for component in resolve_components(com_list, (d,), o):
-        layer_desc = component.metadata["name"]
+    for component in resolve_components(com_list, _normalize_input_shape(d), o):
+        layer_desc = component.display_name
 
         if component.args:
             layer_desc += f"({', '.join(map(str, component.args))})"

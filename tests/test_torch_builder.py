@@ -7,7 +7,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from nnbolt import BuildError, bolt_meta, build
+from nnbolt import ArgumentError, BuildError, ParseError, bolt_meta, build, describe
 
 
 @pytest.mark.parametrize(
@@ -173,3 +173,125 @@ def test_build_rejects_unavailable_torch_layer(
         BuildError, match=r"PyTorch layer 'UnavailableLayer' is unavailable\."
     ):
         build("L[o]", 8, 2)
+
+
+@pytest.mark.parametrize(
+    ("shape", "layer_type"),
+    [
+        ((3, 16), nn.Conv1d),
+        ((3, 16, 16), nn.Conv2d),
+        ((3, 8, 8, 8), nn.Conv3d),
+    ],
+)
+def test_convolution_family_follows_rank(
+    shape: tuple[int, ...], layer_type: type[nn.Module]
+) -> None:
+    assert isinstance(build("C[6,k=3,p=1]", shape, 2)[0], layer_type)
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "shape", "layer_type"),
+    [
+        ("Pm[k=2]", (3, 16), nn.MaxPool1d),
+        ("Pm[k=2]", (3, 16, 16), nn.MaxPool2d),
+        ("Pm[k=2]", (3, 8, 8, 8), nn.MaxPool3d),
+        ("Pa[k=2]", (3, 16), nn.AvgPool1d),
+        ("Pa[k=2]", (3, 16, 16), nn.AvgPool2d),
+        ("Pa[k=2]", (3, 8, 8, 8), nn.AvgPool3d),
+        ("Pq[2]", (3, 16), nn.AdaptiveAvgPool1d),
+        ("Pq[2]", (3, 16, 16), nn.AdaptiveAvgPool2d),
+        ("Pq[2]", (3, 8, 8, 8), nn.AdaptiveAvgPool3d),
+    ],
+)
+def test_pooling_family_follows_rank(
+    nnstring: str,
+    shape: tuple[int, ...],
+    layer_type: type[nn.Module],
+) -> None:
+    assert isinstance(build(nnstring, shape, 2)[0], layer_type)
+
+
+@pytest.mark.parametrize(
+    ("shape", "layer_type"),
+    [
+        ((8,), nn.BatchNorm1d),
+        ((8, 16), nn.BatchNorm1d),
+        ((8, 16, 16), nn.BatchNorm2d),
+        ((8, 8, 8, 8), nn.BatchNorm3d),
+    ],
+)
+def test_batch_norm_family_follows_rank(
+    shape: tuple[int, ...], layer_type: type[nn.Module]
+) -> None:
+    assert isinstance(build("B", shape, 2)[0], layer_type)
+
+
+@pytest.mark.parametrize(
+    ("shape", "layer_type"),
+    [
+        ((8, 16), nn.Dropout1d),
+        ((8, 16, 16), nn.Dropout2d),
+        ((8, 8, 8, 8), nn.Dropout3d),
+    ],
+)
+def test_spatial_dropout_family_follows_rank(
+    shape: tuple[int, ...], layer_type: type[nn.Module]
+) -> None:
+    layer = build("Ds[p=0.25,i=T]", shape, 2)[0]
+
+    assert isinstance(layer, layer_type)
+    assert layer.p == 0.25
+    assert layer.inplace is True
+
+
+def test_convolution_uses_declared_defaults() -> None:
+    layer = build("C[6,k=3]", (4, 12), 2)[0]
+
+    assert isinstance(layer, nn.Conv1d)
+    assert layer.stride == (1,)
+    assert layer.padding == (0,)
+    assert layer.groups == 1
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "expected_stride"),
+    [("Pm[k=3]", 3), ("Pa[k=3]", (3,))],
+)
+def test_pooling_stride_defaults_to_kernel_size(
+    nnstring: str, expected_stride: int | tuple[int, ...]
+) -> None:
+    layer = build(nnstring, (4, 12), 2)[0]
+
+    assert layer.stride == expected_stride
+
+
+def test_convolution_rejects_output_symbol() -> None:
+    with pytest.raises(ArgumentError, match="Invalid value 'o'"):
+        build("C[o,k=3]", (4, 12), 2)
+
+
+def test_adaptive_pool_requires_positional_target() -> None:
+    with pytest.raises(ParseError, match="Missing required arguments"):
+        build("Pq", (4, 12), 2)
+
+
+def test_d_symbol_rejects_shaped_input() -> None:
+    with pytest.raises(ArgumentError, match="symbol requires a rank-1 input"):
+        build("L[d]", (4, 12), 2)
+
+
+def test_describe_uses_rank_resolved_family_names() -> None:
+    description = describe(
+        "C[4,k=3,p=1]BPm[k=2]DsPq[1]F",
+        (2, 8, 8),
+        2,
+    )
+
+    assert description.splitlines() == [
+        "Conv2d(2, 4) [kernel_size=3, padding=1]",
+        "BatchNorm2d(4)",
+        "MaxPool2d [kernel_size=2]",
+        "Dropout2d",
+        "AdaptiveAvgPool2d(1)",
+        "Flatten",
+    ]

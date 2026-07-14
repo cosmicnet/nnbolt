@@ -36,12 +36,31 @@ def test_parse_component_extracts_components(
 
 
 @pytest.mark.parametrize(
+    ("nnstring", "expected"),
+    [
+        ("D", [{"type": "D", "arg": ""}]),
+        ("Ds[p=0.25]", [{"type": "D", "enum": "s", "arg": "p=0.25"}]),
+    ],
+)
+def test_parse_component_accepts_optional_dropout_enum(
+    nnstring: str, expected: list[dict]
+) -> None:
+    assert parse_component(nnstring) == expected
+
+
+def test_parse_component_rejects_unknown_optional_enum() -> None:
+    message = "Unrecognized enum string 'x' for component 'D'"
+    with pytest.raises(ParseError, match=message):
+        parse_component("Dx")
+
+
+@pytest.mark.parametrize(
     ("nnstring", "message"),
     [
         (
             "X[d]",
             "Unrecognized component 'X' at position 1. Valid components are: "
-            "['L', 'B', 'A', 'D']. Input so far: 'X'",
+            "['L', 'B', 'A', 'D', 'C', 'P', 'F']. Input so far: 'X'",
         ),
         (
             "l[o]",

@@ -43,7 +43,7 @@ Python ≥ 3.10.
 | 04 | Fix parameter-dict emitter defects; remove hard layer limit | `fix:` | done |
 | 05 | Restructure as a src-layout package with an exception hierarchy | `refactor:` | done |
 | 06 | Shape engine: shape-tuple tracking with rank-driven rules | `feat:` | done |
-| 07 | Convolutional components: conv, pooling, flatten, spatial dropout | `feat:` | pending |
+| 07 | Convolutional components: conv, pooling, flatten, spatial dropout | `feat:` | done |
 | 08 | Expand the activation set; freeze the code table | `feat:` | pending |
 | 09 | Generalize `from_params` to conv blocks; add `to_params` | `feat:` | pending |
 | 10 | Formal grammar (EBNF + reserved syntax) and property-based tests | `docs:` | pending |
