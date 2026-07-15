@@ -10,6 +10,8 @@ bolt_meta
     Store component names, arguments, and backend attribute names.
 bolt_from_params
     Generate an architecture string from flat parameters.
+to_params
+    Convert an architecture string to flat parameters.
 DEFAULT_MAX_BLOCKS
     Store the default maximum number of contiguous blocks to emit.
 NNBoltError
@@ -30,7 +32,7 @@ from typing import TYPE_CHECKING
 
 from .errors import ArgumentError, BuildError, NNBoltError, ParamsError, ParseError
 from .metadata import bolt_meta
-from .params import DEFAULT_MAX_BLOCKS, bolt_from_params
+from .params import DEFAULT_MAX_BLOCKS, bolt_from_params, to_params
 from .parser import describe, parse_arg, parse_component
 
 if TYPE_CHECKING:
@@ -49,6 +51,7 @@ __all__ = [
     "describe",
     "parse_arg",
     "parse_component",
+    "to_params",
 ]
 
 

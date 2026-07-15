@@ -1,12 +1,31 @@
-"""Characterize NNBOLT parameter-dictionary emission behavior."""
+"""Test conversion between NNBOLT strings and parameter dictionaries."""
 
 import re
+from typing import cast
 
 import pytest
 
 import nnbolt
 import nnbolt.params
-from nnbolt import bolt_from_params
+from nnbolt import ParamsError, bolt_from_params, to_params
+
+IMAGE_CLASSIFIER = (
+    "C[32,k=3,p=1]BArePm[k=2]C[64,k=3,p=1]BArePq[1]FL[128]AreD[p=0.5]L[o]"
+)
+IMAGE_CLASSIFIER_PARAMS = {
+    "C1": "32,k=3,p=1",
+    "B1": "",
+    "A1": "re",
+    "P1": "m,k=2",
+    "C2": "64,k=3,p=1",
+    "B2": "",
+    "A2": "re",
+    "P2": "q,1",
+    "L3": "128",
+    "A3": "re",
+    "D3": "p=0.5",
+    "L4": "o",
+}
 
 
 @pytest.mark.parametrize(
@@ -23,7 +42,7 @@ from nnbolt import bolt_from_params
                 "A1": "re",
                 "L2": "o",
             },
-            "L[8]BD[p=0.2]AreL[o]",
+            "L[8]BAreD[p=0.2]L[o]",
         ),
         (
             {"L1": "8", "B1": "a=F", "L2": "4", "A2": "ta", "L3": "o"},
@@ -32,10 +51,144 @@ from nnbolt import bolt_from_params
         ({"L1": "8", "D1": "p=0.2", "L2": "o"}, "L[8]D[p=0.2]L[o]"),
     ],
 )
-def test_bolt_from_params_emits_current_order(
+def test_bolt_from_params_emits_default_order(
     params: dict[str, str | None], expected: str
 ) -> None:
     assert bolt_from_params(params) == expected
+
+
+def test_bolt_from_params_supports_previous_linear_order() -> None:
+    params: dict[str, str | None] = {
+        "L1": "8",
+        "B1": "",
+        "D1": "p=0.2",
+        "A1": "re",
+        "L2": "o",
+    }
+
+    assert bolt_from_params(params, linear_order="LBDA") == ("L[8]BD[p=0.2]AreL[o]")
+
+
+def test_bolt_from_params_emits_conv_blocks_and_automatic_flatten() -> None:
+    params: dict[str, str | None] = {
+        "C1": "32,k=3,p=1",
+        "B1": "a=F",
+        "A1": "lr[n=0.2]",
+        "P1": "m,k=2",
+        "D1": "s,p=0.5",
+        "L2": "o",
+    }
+
+    assert bolt_from_params(params) == (
+        "C[32,k=3,p=1]B[a=F]Alr[n=0.2]Pm[k=2]Ds[p=0.5]FL[o]"
+    )
+
+
+@pytest.mark.parametrize(
+    ("pool_value", "dropout_value", "expected_modifiers"),
+    [
+        ("q,1", "p=0.2", "Pq[1]D[p=0.2]"),
+        ("m", "s", "PmDs"),
+    ],
+)
+def test_bolt_from_params_emits_composite_values(
+    pool_value: str, dropout_value: str, expected_modifiers: str
+) -> None:
+    params: dict[str, str | None] = {
+        "C1": "8,k=3",
+        "P1": pool_value,
+        "D1": dropout_value,
+        "L2": "o",
+    }
+
+    assert bolt_from_params(params) == f"C[8,k=3]{expected_modifiers}FL[o]"
+
+
+def test_bolt_from_params_uses_configured_conv_order() -> None:
+    params: dict[str, str | None] = {
+        "C1": "8,k=3",
+        "B1": "",
+        "A1": "re",
+        "P1": "m,k=2",
+        "D1": "p=0.2",
+        "L2": "o",
+    }
+
+    assert bolt_from_params(params, conv_order="CDPAB") == (
+        "C[8,k=3]D[p=0.2]Pm[k=2]AreBFL[o]"
+    )
+
+
+def test_bolt_from_params_uses_module_default_orders(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(nnbolt.params, "DEFAULT_LINEAR_ORDER", "LDAB")
+    monkeypatch.setattr(nnbolt.params, "DEFAULT_CONV_ORDER", "CDPAB")
+    params: dict[str, str | None] = {
+        "C1": "8,k=3",
+        "B1": "",
+        "A1": "re",
+        "P1": "m,k=2",
+        "D1": "p=0.2",
+        "L2": "4",
+        "B2": "",
+        "A2": "ta",
+        "D2": "p=0.1",
+        "L3": "o",
+    }
+
+    assert bolt_from_params(params) == (
+        "C[8,k=3]D[p=0.2]Pm[k=2]AreBFL[4]D[p=0.1]AtaBL[o]"
+    )
+
+
+@pytest.mark.parametrize(
+    ("keyword", "order", "message"),
+    [
+        ("linear_order", "ABDL", "linear_order must start with 'L'"),
+        (
+            "linear_order",
+            "LBBD",
+            "linear_order must be a permutation of 'ABDL'",
+        ),
+        ("conv_order", "BAPDC", "conv_order must start with 'C'"),
+        ("conv_order", "CBAPP", "conv_order must be a permutation of 'ABCDP'"),
+    ],
+)
+def test_bolt_from_params_rejects_invalid_orders(
+    keyword: str, order: str, message: str
+) -> None:
+    with pytest.raises(ParamsError, match=re.escape(message)):
+        if keyword == "linear_order":
+            bolt_from_params({"L1": "o"}, linear_order=order)
+        else:
+            bolt_from_params({"L1": "o"}, conv_order=order)
+
+
+def test_bolt_from_params_rejects_dual_anchors() -> None:
+    message = "Block 1 has both L1 and C1 anchors"
+
+    with pytest.raises(ParamsError, match=message):
+        bolt_from_params({"L1": "o", "C1": "8,k=3"})
+
+
+def test_bolt_from_params_rejects_conv_after_linear() -> None:
+    message = "Conv block 2 cannot follow a linear block"
+    params: dict[str, str | None] = {
+        "L1": "8",
+        "C2": "8,k=3",
+        "L3": "o",
+    }
+
+    with pytest.raises(ParamsError, match=message):
+        bolt_from_params(params)
+
+
+def test_bolt_from_params_rejects_pool_in_linear_block() -> None:
+    message = "Pool modifier P1 is valid only in conv blocks"
+
+    with pytest.raises(ParamsError, match=message):
+        bolt_from_params({"L1": "8", "P1": "m,k=2", "L2": "o"})
 
 
 def test_bolt_from_params_requires_output_final_layer() -> None:
@@ -52,6 +205,10 @@ def test_bolt_from_params_requires_output_final_layer() -> None:
         ({"L1": "o", "B0": ""}, "B0"),
         ({"L1": "o", "D0": "p=0.1"}, "D0"),
         ({"L1": "o", "A0": "re"}, "A0"),
+        ({"L1": "o", "C3": "8,k=3"}, "C3"),
+        ({"L1": "o", "P2": "m,k=2"}, "P2"),
+        ({"L1": "o", "P0": "m,k=2"}, "P0"),
+        ({"L1": "o", "L01": "8"}, "L01"),
     ],
 )
 def test_bolt_from_params_rejects_invalid_notation_keys(
@@ -146,3 +303,102 @@ def test_five_layer_params_emit_all_layers() -> None:
         bolt_from_params({"L1": "8", "L2": "6", "L3": "4", "L4": "2", "L5": "o"})
         == "L[8]L[6]L[4]L[2]L[o]"
     )
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "expected"),
+    [
+        ("L[o]", {"L1": "o"}),
+        (
+            "L[8]B[a=F]Alr[n=0.2]D[p=0.1]L[o]",
+            {
+                "L1": "8",
+                "B1": "a=F",
+                "A1": "lr[n=0.2]",
+                "D1": "p=0.1",
+                "L2": "o",
+            },
+        ),
+        (IMAGE_CLASSIFIER, IMAGE_CLASSIFIER_PARAMS),
+    ],
+)
+def test_to_params_converts_documented_examples(
+    nnstring: str, expected: dict[str, str]
+) -> None:
+    assert to_params(nnstring) == expected
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {
+            "L1": "8",
+            "B1": "",
+            "A1": "re",
+            "D1": "p=0.2",
+            "L2": "o",
+        },
+        IMAGE_CLASSIFIER_PARAMS,
+        {
+            "C1": "8,k=3",
+            "P1": "m",
+            "D1": "s",
+            "L2": "o",
+        },
+    ],
+)
+def test_params_round_trip(params: dict[str, str | None]) -> None:
+    assert to_params(bolt_from_params(params)) == params
+
+
+def test_image_classifier_string_round_trips_exactly() -> None:
+    params = cast(dict[str, str | None], to_params(IMAGE_CLASSIFIER))
+
+    assert bolt_from_params(params) == IMAGE_CLASSIFIER
+
+
+def test_configured_order_string_round_trips_exactly() -> None:
+    nnstring = "L[8]BD[p=0.2]AreL[o]"
+    params = cast(dict[str, str | None], to_params(nnstring))
+
+    assert bolt_from_params(params, linear_order="LBDA") == nnstring
+
+
+def test_noncanonical_string_round_trip_uses_default_order() -> None:
+    nnstring = "L[8]D[p=0.2]AreBL[o]"
+    params = cast(dict[str, str | None], to_params(nnstring))
+
+    assert bolt_from_params(params) == "L[8]BAreD[p=0.2]L[o]"
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "message"),
+    [
+        ("AreL[o]", "Component A appears before the first block anchor"),
+        ("L[8]AreAtaL[o]", "Duplicate modifier A in block 1"),
+        ("FL[o]", "Flatten F is only valid at a conv-to-linear boundary"),
+        ("L[8]FL[o]", "Flatten F is only valid at a conv-to-linear boundary"),
+        ("L[8]C[4,k=3]L[o]", "Conv block 2 cannot follow a linear block"),
+        (
+            "C[8,k=3]L[o]",
+            "Conv-to-linear boundary before block 2 must contain F",
+        ),
+        ("L[8]Pm[k=2]L[o]", "Pool modifier P1 is valid only in conv blocks"),
+    ],
+)
+def test_to_params_rejects_nonrepresentable_strings(
+    nnstring: str, message: str
+) -> None:
+    with pytest.raises(ParamsError, match=re.escape(message)):
+        to_params(nnstring)
+
+
+def test_to_params_wraps_parse_errors() -> None:
+    with pytest.raises(ParamsError, match="Cannot convert invalid NNBOLT syntax"):
+        to_params("not NNBOLT")
+
+
+@pytest.mark.parametrize("nnstring", ["", "L[8]", "C[8,k=3]"])
+def test_to_params_requires_output_final_layer(nnstring: str) -> None:
+    with pytest.raises(ParamsError, match="Final layer must go to o"):
+        to_params(nnstring)

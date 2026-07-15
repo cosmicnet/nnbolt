@@ -16,6 +16,7 @@ from nnbolt import (
     bolt_from_params,
     parse_arg,
     parse_component,
+    to_params,
 )
 
 
@@ -45,6 +46,10 @@ def test_bolt_from_params_raises_params_error() -> None:
         bolt_from_params({"L1": "8"})
 
 
+def test_to_params_is_exported_from_package() -> None:
+    assert to_params("L[o]") == {"L1": "o"}
+
+
 def test_torch_free_package_features_work_in_subprocess() -> None:
     script = """
 import sys
@@ -55,6 +60,7 @@ import nnbolt
 
 assert nnbolt.parse_component("L[o]") == [{"type": "L", "arg": "o"}]
 assert nnbolt.bolt_from_params({"L1": "o"}) == "L[o]"
+assert nnbolt.to_params("L[o]") == {"L1": "o"}
 
 try:
     nnbolt.build

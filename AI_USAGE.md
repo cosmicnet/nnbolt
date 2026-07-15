@@ -19,3 +19,4 @@ assistance.
 2026-07-13 | GPT-5.6 Sol Codex (OpenAI) | WO-06 shape engine | implemented metadata-driven shape propagation, purified component parsing, integrated constructor resolution, added tests, and ratcheted coverage
 2026-07-14 | GPT-5.6 Sol Codex (OpenAI) | WO-07 convolutional components | implemented rank-driven convolution, pooling, flatten, spatial dropout, shape propagation, and golden coverage
 2026-07-15 | GPT-5.6 Sol Codex (OpenAI) | WO-08 activation expansion | expanded and froze activation metadata, added signed numeric parsing and version availability messaging, and verified coverage
+2026-07-15 | GPT-5.6 Sol Codex (OpenAI) | WO-09 parameter-block conversion | generalized parameter emission to convolutional blocks, added inverse conversion and round-trip coverage, and removed the typing relaxation
