@@ -66,6 +66,9 @@ invalidate any v0.1 string:
 - Residual/skip connections via ring-closure digits (`L[64]1AreL[64]Are1L[o]`).
 - Branching via parentheses, with explicit merge operators; a DAG builder beyond
   `nn.Sequential`.
-- Additional layer families: recurrent, further normalizations, transposed
-  convolutions, embeddings, upsampling.
+- Additional layer families, with component letters already reserved: recurrent
+  (`R`), further normalizations (`N`), transposed convolutions (`T`), embeddings
+  (`E`), upsampling (`U`), and merge operators for branching (`M`).
+- Letters not yet allocated stay free for future components: `G`, `H`, `I`, `J`,
+  `K`, `O`, `Q`, `S`, `V`, `W`, `X`, `Y`, `Z`.
 - Backend abstraction, if users need non-PyTorch output.

@@ -51,11 +51,18 @@ change library code in this work order.
    and the `d` symbol on shaped input); spatial-collapse arithmetic; and the
    params-layer violations (dropout on the final block, conv after linear,
    non-canonical or orphaned keys, dual anchors, unrepresentable strings).
-5. **Reserved syntax appendix and stability policy** (normative): the reserved
-   character and letter table exactly as in `docs/ROADMAP.md` (parentheses for
-   branching; digits for residual ring-closure; the reserved letters and
-   free-letter pool), and the policy statement: any string valid in v0.1 remains
-   valid, with identical meaning, in every later version.
+5. **Reserved syntax appendix and stability policy** (normative), consistent
+   with `docs/ROADMAP.md`:
+   - Reserved characters: `(` and `)` (future branching); the digits `0`–`9`
+     (future residual ring-closure).
+   - Reserved component letters: `E` (embeddings), `M` (merge operators for
+     branching), `N` (further normalization families), `R` (recurrent), `T`
+     (transposed convolutions), `U` (upsampling). Enum codes for these families
+     are not fixed by v0.1.
+   - Free, unallocated letters: `G`, `H`, `I`, `J`, `K`, `O`, `Q`, `S`, `V`,
+     `W`, `X`, `Y`, `Z`.
+   - The stability policy: any string valid in v0.1 remains valid, with
+     identical meaning, in every later version.
 6. **Non-normative note**: `describe` output is a human-readable convenience and
    not part of the stable language.
 7. Include the documented example strings (from the parser's example block and
