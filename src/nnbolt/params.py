@@ -226,7 +226,32 @@ def _resolve_order(
     anchor: str,
     letters: frozenset[str],
 ) -> str:
-    """Resolve and validate a block component order."""
+    """Resolve and validate a block component order.
+
+    Parameters
+    ----------
+    override : str or None
+        Caller-supplied order, or ``None`` to use the default.
+    default : str
+        Module-level default order for this block family.
+    name : str
+        Keyword-argument name, used in error messages.
+    anchor : str
+        Letter the order must start with.
+    letters : frozenset[str]
+        Complete letter set the order must permute.
+
+    Returns
+    -------
+    str
+        Validated component order.
+
+    Raises
+    ------
+    ParamsError
+        If the order does not start with its anchor or is not a
+        permutation of the family's letters.
+    """
     order = default if override is None else override
     if not order.startswith(anchor):
         raise ParamsError(f"{name} must start with '{anchor}'")
@@ -239,7 +264,23 @@ def _resolve_order(
 def _collect_blocks(
     params: Mapping[str, str | None],
 ) -> list[tuple[int, str]]:
-    """Collect contiguous parameter blocks and their anchor types."""
+    """Collect contiguous parameter blocks and their anchor types.
+
+    Parameters
+    ----------
+    params : Mapping[str, str or None]
+        Flat parameter dictionary.
+
+    Returns
+    -------
+    list[tuple[int, str]]
+        Block index and anchor letter pairs, in block order.
+
+    Raises
+    ------
+    ParamsError
+        If a block index carries both an ``L`` and a ``C`` anchor.
+    """
     blocks: list[tuple[int, str]] = []
     block_index = 1
     while True:
@@ -260,7 +301,21 @@ def _collect_blocks(
 def _validate_notation_keys(
     params: Mapping[str, str | None], blocks: list[tuple[int, str]]
 ) -> None:
-    """Reject noncanonical, orphaned, and out-of-range notation keys."""
+    """Reject noncanonical, orphaned, and out-of-range notation keys.
+
+    Parameters
+    ----------
+    params : Mapping[str, str or None]
+        Flat parameter dictionary.
+    blocks : list[tuple[int, str]]
+        Contiguous blocks collected from the dictionary.
+
+    Raises
+    ------
+    ParamsError
+        If any notation-shaped key has a noncanonical index, no anchored
+        block, or a mismatched anchor letter.
+    """
     anchors = dict(blocks)
     invalid_keys: list[str] = []
     for key, value in params.items():
@@ -288,7 +343,21 @@ def _validate_notation_keys(
 def _validate_final_block(
     params: Mapping[str, str | None], blocks: list[tuple[int, str]]
 ) -> None:
-    """Require a dropout-free linear output block."""
+    """Require a dropout-free linear output block.
+
+    Parameters
+    ----------
+    params : Mapping[str, str or None]
+        Flat parameter dictionary.
+    blocks : list[tuple[int, str]]
+        Contiguous blocks collected from the dictionary.
+
+    Raises
+    ------
+    ParamsError
+        If the final block is not linear with the ``o`` width, or if it
+        carries dropout.
+    """
     final_index = len(blocks)
     final_layer = params.get(f"L{final_index}")
     if final_layer is None or final_layer.split(",")[0] != "o":
@@ -301,7 +370,20 @@ def _validate_final_block(
 
 
 def _emit_component(component_type: str, value: str) -> str:
-    """Render one parameter value as a NNBOLT component."""
+    """Render one parameter value as a NNBOLT component.
+
+    Parameters
+    ----------
+    component_type : str
+        Component letter the value belongs to.
+    value : str
+        Parameter value, including any composite enum prefix.
+
+    Returns
+    -------
+    str
+        Component text in NNBOLT syntax.
+    """
     if component_type == "B":
         return "B" if value.strip() == "" else f"B[{value}]"
     if component_type == "A":
@@ -316,7 +398,18 @@ def _emit_component(component_type: str, value: str) -> str:
 
 
 def _component_value(component: dict[str, str | dict[str, str]]) -> str:
-    """Encode a parsed modifier as a flat parameter value."""
+    """Encode a parsed modifier as a flat parameter value.
+
+    Parameters
+    ----------
+    component : dict[str, str or dict[str, str]]
+        Parsed component with its type, optional enum, and arguments.
+
+    Returns
+    -------
+    str
+        Parameter value, including any composite enum prefix.
+    """
     component_type = cast(str, component["type"])
     arguments = cast(str, component.get("arg", ""))
     enum = cast(str, component.get("enum", ""))

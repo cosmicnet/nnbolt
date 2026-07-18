@@ -48,12 +48,11 @@ def test_linear_rejects_higher_rank_shape(shape: tuple[int, ...]) -> None:
         list(resolve_components(parse_component("L[4]"), shape, 2))
 
 
-def test_scale_expression_rejects_non_rank_one_shape() -> None:
-    with pytest.raises(
-        ArgumentError,
-        match="Scale expressions require a rank-1 running shape",
-    ):
-        list(resolve_components(parse_component("L[d*2]"), (3, 5), 2))
+def test_shaped_input_d_expression_resolves_after_flatten() -> None:
+    components = list(resolve_components(parse_component("FL[d*2]"), (3, 5), 2))
+
+    assert components[1].args == (15, 30)
+    assert components[1].output_shape == (30,)
 
 
 def test_resolver_rejects_empty_input_shape() -> None:
@@ -157,9 +156,76 @@ def test_rank_keyed_family_rejects_unsupported_high_rank() -> None:
         list(resolve_components(parse_component("B"), (2, 3, 4, 5, 6), 2))
 
 
-@pytest.mark.parametrize("nnstring", ["FL[d]", "FL[d*2]"])
-def test_d_symbol_remains_unavailable_after_flattening_shaped_input(
+@pytest.mark.parametrize(
+    ("nnstring", "expected_width"),
+    [("FL[d]", 12), ("FL[d*2]", 24)],
+)
+def test_d_symbol_uses_original_shaped_input_after_flattening(
     nnstring: str,
+    expected_width: int,
 ) -> None:
-    with pytest.raises(ArgumentError, match="symbol requires a rank-1 input"):
-        list(resolve_components(parse_component(nnstring), (3, 4), 2))
+    components = list(resolve_components(parse_component(nnstring), (3, 4), 2))
+
+    assert components[1].args == (12, expected_width)
+    assert components[1].output_shape == (expected_width,)
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "shape", "symbol", "minimum_rank"),
+    [
+        ("L[c]", (8,), "c", 2),
+        ("L[s1]", (8,), "s1", 2),
+        ("FL[s2]", (3, 8), "s2", 3),
+        ("FL[s3]", (3, 8, 9), "s3", 4),
+    ],
+)
+def test_unavailable_input_symbols_report_required_rank(
+    nnstring: str,
+    shape: tuple[int, ...],
+    symbol: str,
+    minimum_rank: int,
+) -> None:
+    message = f"Symbol '{symbol}' requires input rank {minimum_rank} or greater"
+
+    with pytest.raises(ArgumentError, match=message):
+        list(resolve_components(parse_component(nnstring), shape, 2))
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "shape", "value_count", "spatial_rank"),
+    [
+        ("Pq[4:2]", (3, 8), 2, 1),
+        ("Pq[4:2:1]", (3, 8, 9), 3, 2),
+        ("Pq[4:2]", (3, 8, 9, 10), 2, 3),
+    ],
+)
+def test_per_dimension_target_count_matches_spatial_rank(
+    nnstring: str,
+    shape: tuple[int, ...],
+    value_count: int,
+    spatial_rank: int,
+) -> None:
+    message = rf"has {value_count} values; spatial rank is {spatial_rank}"
+
+    with pytest.raises(ArgumentError, match=message):
+        list(resolve_components(parse_component(nnstring), shape, 2))
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "expected_args", "expected_shape"),
+    [
+        ("Pq[4:2]", ((4, 2),), (3, 4, 2)),
+        ("Pq[4:n]", ((4, None),), (3, 4, 20)),
+        ("Pq[s1/2:n]", ((8, None),), (3, 8, 20)),
+        ("Pq[n]", ((None, None),), (3, 16, 20)),
+    ],
+)
+def test_adaptive_pool_resolves_per_dimension_targets(
+    nnstring: str,
+    expected_args: tuple[object, ...],
+    expected_shape: tuple[int, ...],
+) -> None:
+    component = next(resolve_components(parse_component(nnstring), (3, 16, 20), 2))
+
+    assert component.args == expected_args
+    assert component.output_shape == expected_shape

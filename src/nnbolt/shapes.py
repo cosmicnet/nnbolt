@@ -16,9 +16,11 @@ from .parser import _component_metadata, _parse_arg
 
 __all__ = ["ResolvedComponent", "resolve_components"]
 
-ArgumentValue: TypeAlias = bool | int | float | str
+PerDimensionValue: TypeAlias = tuple[int | None, ...]
+ArgumentValue: TypeAlias = bool | int | float | str | None | PerDimensionValue
 ParsedComponent: TypeAlias = dict[str, str | dict[str, str]]
 Shape: TypeAlias = tuple[int, ...]
+SymbolBindings: TypeAlias = dict[str, int]
 ComponentMetadata: TypeAlias = dict[str, Any]
 ResolvedArguments: TypeAlias = tuple[
     tuple[ArgumentValue, ...],
@@ -45,11 +47,31 @@ class ResolvedComponent:
 def _component_arguments(
     component: ParsedComponent,
     metadata: ComponentMetadata,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
     *,
     position_offset: int,
 ) -> tuple[tuple[ArgumentValue, ...], dict[str, ArgumentValue]]:
+    """Parse one component's argument string into constructor arguments.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component, optionally carrying an argument string.
+    metadata : dict
+        Effective metadata for the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+    position_offset : int
+        Constructor position of the first written argument, for error text.
+
+    Returns
+    -------
+    tuple[tuple, dict]
+        Positional and named constructor arguments.
+    """
     if "arg" not in component:
         return (), {}
 
@@ -61,8 +83,8 @@ def _component_arguments(
     args, kwargs = _parse_arg(
         arg_string,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank=input_rank,
         position_offset=position_offset,
     )
     return tuple(args), kwargs
@@ -72,23 +94,35 @@ def _resolve_linear(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
-    arg_string = cast(str, component["arg"])
+    """Resolve a linear transition on a rank-1 running shape.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component supplying the declared output width.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the new rank-1 running shape.
+
+    Raises
+    ------
+    ArgumentError
+        If the running shape is not rank 1.
+    """
     component_type = cast(str, component["type"])
-    # `d*2` scales one width, so it is valid for `(64,)` but not for a shape such
-    # as `(32, 28, 28)`. Check this first so the error identifies the scale
-    # expression instead of reporting only that Linear requires one dimension.
-    first_argument = arg_string.split(",", 1)[0]
-    if len(shape) != 1 and input_width is None and first_argument.startswith("d*"):
-        raise ArgumentError(
-            "Scale expressions require a rank-1 running shape; "
-            "the 'd' symbol requires a rank-1 input shape; "
-            f"received rank {len(shape)} for component '{component_type}'."
-        )
-    if len(shape) != 1 and input_width is None and first_argument == "d":
-        raise ArgumentError("The 'd' symbol requires a rank-1 input shape.")
     if len(shape) != 1:
         raise ArgumentError(
             f"Component '{component_type}' requires a rank-1 running shape; "
@@ -98,8 +132,8 @@ def _resolve_linear(
     args, kwargs = _component_arguments(
         component,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank,
         position_offset=1,
     )
     out_features = cast(int, args[0])
@@ -110,14 +144,34 @@ def _resolve_size_from_shape(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
+    """Resolve a component that reads its size from the running shape.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component, optionally carrying named arguments.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the unchanged running shape.
+    """
     args, kwargs = _component_arguments(
         component,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank,
         position_offset=1,
     )
     # The first number in a sample shape is its feature or channel count.
@@ -129,20 +183,54 @@ def _resolve_preserve(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
+    """Resolve a shape-preserving component.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component, optionally carrying named arguments.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the unchanged running shape.
+    """
     args, kwargs = _component_arguments(
         component,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank,
         position_offset=0,
     )
     return args, kwargs, shape
 
 
 def _require_spatial_rank(metadata: ComponentMetadata, shape: Shape) -> None:
+    """Require a running shape with at least one spatial dimension.
+
+    Parameters
+    ----------
+    metadata : dict
+        Effective metadata for the component, used in the error message.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+
+    Raises
+    ------
+    ArgumentError
+        If the running shape has no dimension beyond channels.
+    """
     # Sample shapes exclude the batch dimension, so rank 1 has only a feature or
     # channel axis. Spatial operations need at least one axis beyond channels.
     if len(shape) < 2:
@@ -157,6 +245,22 @@ def _named_argument_value(
     kwargs: dict[str, ArgumentValue],
     constructor_name: str,
 ) -> int:
+    """Return a named argument's written value or its metadata default.
+
+    Parameters
+    ----------
+    metadata : dict
+        Effective metadata for the component.
+    kwargs : dict
+        Named constructor arguments written in the string.
+    constructor_name : str
+        Backend constructor keyword to resolve.
+
+    Returns
+    -------
+    int
+        Written value, declared default, or linked default.
+    """
     if constructor_name in kwargs:
         return cast(int, kwargs[constructor_name])
 
@@ -183,6 +287,27 @@ def _spatial_shape(
     shape: Shape,
     kwargs: dict[str, ArgumentValue],
 ) -> Shape:
+    """Apply the sliding-window arithmetic to every spatial dimension.
+
+    Parameters
+    ----------
+    metadata : dict
+        Effective metadata for the component, supplying argument defaults.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    kwargs : dict
+        Named constructor arguments written in the string.
+
+    Returns
+    -------
+    tuple[int, ...]
+        New spatial dimensions, excluding the channel dimension.
+
+    Raises
+    ------
+    ArgumentError
+        If any computed spatial dimension falls below 1.
+    """
     kernel_size = _named_argument_value(metadata, kwargs, "kernel_size")
     stride = _named_argument_value(metadata, kwargs, "stride")
     padding = _named_argument_value(metadata, kwargs, "padding")
@@ -206,15 +331,40 @@ def _resolve_convolution(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
+    """Resolve a convolution: new channel count, sliding-window spatial dims.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component supplying the declared output channels.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the new running shape.
+
+    Raises
+    ------
+    ArgumentError
+        If the running shape has no spatial dimension or one collapses.
+    """
     _require_spatial_rank(metadata, shape)
     args, kwargs = _component_arguments(
         component,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank,
         position_offset=1,
     )
     spatial_shape = _spatial_shape(metadata, shape, kwargs)
@@ -228,15 +378,40 @@ def _resolve_pool(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
+    """Resolve ordinary pooling: sliding-window spatial dims, channels kept.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component, optionally carrying named arguments.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the new running shape.
+
+    Raises
+    ------
+    ArgumentError
+        If the running shape has no spatial dimension or one collapses.
+    """
     _require_spatial_rank(metadata, shape)
     args, kwargs = _component_arguments(
         component,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank,
         position_offset=0,
     )
     # Pooling transforms only spatial axes; the leading channel count passes
@@ -248,35 +423,99 @@ def _resolve_adaptive_pool(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
+    """Resolve adaptive pooling to scalar or per-dimension targets.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component supplying the target size value.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the new running shape, with kept
+        dimensions carried over from the running shape.
+
+    Raises
+    ------
+    ArgumentError
+        If the running shape has no spatial dimension or a per-dimension
+        target count differs from the spatial rank.
+    """
     _require_spatial_rank(metadata, shape)
     args, kwargs = _component_arguments(
         component,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank,
         position_offset=0,
     )
-    output_size = cast(int, args[0])
-    # A scalar adaptive target applies to every spatial axis, while channels are
-    # not part of the target shape.
-    return args, kwargs, (shape[0], *((output_size,) * (len(shape) - 1)))
+    output_size = args[0]
+    spatial_rank = len(shape) - 1
+    if isinstance(output_size, tuple):
+        if len(output_size) != spatial_rank:
+            raise ArgumentError(
+                f"Per-dimension value for '{metadata['name']}' has "
+                f"{len(output_size)} values; spatial rank is {spatial_rank}."
+            )
+        output_sizes = output_size
+    elif output_size is None:
+        output_sizes = (None,) * spatial_rank
+        args = (output_sizes, *args[1:])
+    else:
+        scalar_output_size = cast(int, output_size)
+        output_sizes = (scalar_output_size,) * spatial_rank
+
+    spatial_shape = tuple(
+        current_size if target_size is None else target_size
+        for current_size, target_size in zip(shape[1:], output_sizes, strict=True)
+    )
+    return args, kwargs, (shape[0], *spatial_shape)
 
 
 def _resolve_flatten(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
+    """Resolve a flatten: the running shape becomes its own product.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component; flatten takes no arguments.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the rank-1 running shape.
+    """
     args, kwargs = _component_arguments(
         component,
         metadata,
-        input_width,
-        output_width,
+        symbols,
+        input_rank,
         position_offset=0,
     )
     # Running shapes describe one sample and already omit the batch dimension,
@@ -288,17 +527,43 @@ def _resolve_spatial_preserve(
     component: ParsedComponent,
     metadata: ComponentMetadata,
     shape: Shape,
-    input_width: int | None,
-    output_width: int,
+    symbols: SymbolBindings,
+    input_rank: int,
 ) -> ResolvedArguments:
+    """Resolve a shape-preserving component that requires spatial rank.
+
+    Parameters
+    ----------
+    component : dict
+        Parsed component, optionally carrying named arguments.
+    metadata : dict
+        Effective metadata for the component.
+    shape : tuple[int, ...]
+        Running sample shape entering the component.
+    symbols : dict[str, int]
+        Original-input and requested-output symbol bindings.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    tuple
+        Constructor arguments and the unchanged running shape.
+
+    Raises
+    ------
+    ArgumentError
+        If the running shape has no spatial dimension.
+    """
     # Spatial dropout preserves dimensions like ordinary dropout, but its
     # separate rule enforces the spatial-rank contract before sharing that logic.
     _require_spatial_rank(metadata, shape)
-    return _resolve_preserve(component, metadata, shape, input_width, output_width)
+    return _resolve_preserve(component, metadata, shape, symbols, input_rank)
 
 
 ShapeRule: TypeAlias = Callable[
-    [ParsedComponent, ComponentMetadata, Shape, int | None, int], ResolvedArguments
+    [ParsedComponent, ComponentMetadata, Shape, SymbolBindings, int],
+    ResolvedArguments,
 ]
 
 # Metadata names a shape behavior rather than making the engine branch on
@@ -317,6 +582,25 @@ _SHAPE_RULES: dict[str, ShapeRule] = {
 
 
 def _resolved_names(metadata: ComponentMetadata, rank: int) -> tuple[str, str]:
+    """Resolve a component's torch attribute and display names for a rank.
+
+    Parameters
+    ----------
+    metadata : dict
+        Effective metadata carrying a torch name or a rank-keyed mapping.
+    rank : int
+        Rank of the running shape entering the component.
+
+    Returns
+    -------
+    tuple[str, str]
+        Torch attribute name and human-facing display name.
+
+    Raises
+    ------
+    ArgumentError
+        If a rank-keyed family does not support the entering rank.
+    """
     torch_metadata = metadata["torch"]
     # A string names a rank-independent layer. A mapping deliberately limits a
     # family to its declared ranks instead of guessing a nearby torch class.
@@ -353,6 +637,30 @@ def _normalize_input_shape(input_dimensions: int | Shape) -> Shape:
     return input_dimensions
 
 
+def _input_symbols(input_shape: Shape, output_width: int) -> SymbolBindings:
+    """Bind notation symbols to the original input and requested output.
+
+    Parameters
+    ----------
+    input_shape : tuple[int, ...]
+        Shape of one input sample, excluding its batch dimension.
+    output_width : int
+        Width bound to the ``o`` notation symbol.
+
+    Returns
+    -------
+    dict[str, int]
+        Bindings for ``d``, ``o``, and — when the rank provides them —
+        ``c`` and ``s1`` through ``s3``.
+    """
+    symbols = {"d": prod(input_shape), "o": output_width}
+    if len(input_shape) >= 2:
+        symbols["c"] = input_shape[0]
+    for dimension, size in enumerate(input_shape[1:4], start=1):
+        symbols[f"s{dimension}"] = size
+    return symbols
+
+
 def resolve_components(
     components: list[ParsedComponent],
     input_shape: Shape,
@@ -384,9 +692,10 @@ def resolve_components(
         raise ArgumentError("Input shape must contain at least one dimension.")
 
     shape = input_shape
-    # `d` means the original input width only for rank-1 model inputs. Keep that
-    # binding separate from the shape changed by each component.
-    input_width = input_shape[0] if len(input_shape) == 1 else None
+    input_rank = len(input_shape)
+    # Symbols remain bound to the original sample shape while each component
+    # updates the independent running shape.
+    symbols = _input_symbols(input_shape, output_width)
     for component in components:
         # Enum metadata overrides letter-level fields while inheriting everything
         # it does not replace, keeping the resolution loop component-agnostic.
@@ -404,8 +713,8 @@ def resolve_components(
             component,
             metadata,
             shape,
-            input_width,
-            output_width,
+            symbols,
+            input_rank,
         )
         torch_name, display_name = _resolved_names(
             metadata,

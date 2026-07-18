@@ -123,6 +123,8 @@ def test_activation_metadata_has_no_minimum_torch_version() -> None:
         ("L[d*2]", 128),
         ("L[d*0.5]", 32),
         ("L[d*1.2]", 76),
+        ("L[d*10]", 640),
+        ("L[d*0.125]", 8),
     ],
 )
 def test_linear_widths(nnstring: str, out_features: int) -> None:
@@ -130,6 +132,13 @@ def test_linear_widths(nnstring: str, out_features: int) -> None:
     assert isinstance(layer, nn.Linear)
     assert layer.in_features == 64
     assert layer.out_features == out_features
+
+
+def test_linear_division_uses_exact_floor_semantics() -> None:
+    layer = build("L[d/3]", 9, 2)[0]
+
+    assert isinstance(layer, nn.Linear)
+    assert layer.out_features == 3
 
 
 @pytest.mark.parametrize(("value", "has_bias"), [("T", True), ("F", False)])
@@ -369,9 +378,23 @@ def test_pooling_stride_defaults_to_kernel_size(
     assert layer.stride == expected_stride
 
 
-def test_convolution_rejects_output_symbol() -> None:
-    with pytest.raises(ArgumentError, match="Invalid value 'o'"):
-        build("C[o,k=3]", (4, 12), 2)
+def test_convolution_resolves_output_symbol() -> None:
+    layer = build("C[o,k=3]", (4, 12), 6)[0]
+
+    assert isinstance(layer, nn.Conv1d)
+    assert layer.out_channels == 6
+
+
+@pytest.mark.parametrize(("input_channels", "output_channels"), [(3, 6), (5, 10)])
+def test_convolution_scales_original_input_channels(
+    input_channels: int,
+    output_channels: int,
+) -> None:
+    layer = build("C[c*2,k=3]", (input_channels, 12), 2)[0]
+
+    assert isinstance(layer, nn.Conv1d)
+    assert layer.in_channels == input_channels
+    assert layer.out_channels == output_channels
 
 
 def test_adaptive_pool_requires_positional_target() -> None:
@@ -379,9 +402,18 @@ def test_adaptive_pool_requires_positional_target() -> None:
         build("Pq", (4, 12), 2)
 
 
-def test_d_symbol_rejects_shaped_input() -> None:
-    with pytest.raises(ArgumentError, match="symbol requires a rank-1 input"):
-        build("L[d]", (4, 12), 2)
+def test_d_symbol_builds_after_flattening_shaped_input() -> None:
+    layer = build("FL[d]", (4, 12), 2)[1]
+
+    assert isinstance(layer, nn.Linear)
+    assert layer.in_features == 48
+    assert layer.out_features == 48
+
+
+@pytest.mark.parametrize("key", ["k", "s", "p", "g"])
+def test_convolution_geometry_rejects_expressions(key: str) -> None:
+    with pytest.raises(ArgumentError, match=rf"Invalid named argument '{key}=c\*2'"):
+        build(f"C[4,k=3,{key}=c*2]", (4, 12), 2)
 
 
 def test_describe_uses_rank_resolved_family_names() -> None:

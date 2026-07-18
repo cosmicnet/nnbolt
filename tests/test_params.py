@@ -351,6 +351,19 @@ def test_params_round_trip(params: dict[str, str | None]) -> None:
     assert to_params(bolt_from_params(params)) == params
 
 
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"L1": "d/3", "L2": "o"},
+        {"C1": "c*2,k=3", "P1": "q,s1/2:n", "L2": "o"},
+    ],
+)
+def test_params_round_trip_preserves_symbolic_values(
+    params: dict[str, str | None],
+) -> None:
+    assert to_params(bolt_from_params(params)) == params
+
+
 def test_image_classifier_string_round_trips_exactly() -> None:
     params = cast(dict[str, str | None], to_params(IMAGE_CLASSIFIER))
 

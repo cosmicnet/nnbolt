@@ -117,6 +117,8 @@ DOCUMENTED_EXAMPLES: tuple[ArchitectureCase, ...] = (
     ("L[d]BD[p=0.5]AreL[o]", 10, 3),
     ("L[d*1.2]BAreL[d*0.8]BAreL[o]", 10, 3),
     ("L[d]B[e=0.001,m=0.1]AreL[o]", 10, 3),
+    ("L[d/3]AreL[o]", 9, 3),
+    ("L[d*10]AreL[d*0.125]L[o]", 16, 3),
     ("L[o]", 10, 1),
     ("L[64]AreL[o]", 10, 1),
     (
@@ -127,6 +129,8 @@ DOCUMENTED_EXAMPLES: tuple[ArchitectureCase, ...] = (
     ),
     ("C[16,k=3]BArePm[k=2]FL[o]", (8, 64), 4),
     ("C[8,k=3,p=1]BArePq[2]FL[o]", (2, 8, 8, 8), 3),
+    ("C[c*2,k=3]Pq[s1/2:n]FL[o]", (3, 16, 20), 2),
+    ("Pq[4:2]", (3, 16, 20), 2),
 )
 
 settings.register_profile(
@@ -162,7 +166,11 @@ def _linear_modifiers(draw: st.DrawFn) -> str:
     return "".join(parts)
 
 
-def _conv_modifiers(draw: st.DrawFn, spatial_shape: list[int]) -> tuple[str, list[int]]:
+def _conv_modifiers(
+    draw: st.DrawFn,
+    spatial_shape: list[int],
+    input_spatial_shape: tuple[int, ...],
+) -> tuple[str, list[int]]:
     parts: list[str] = []
     if draw(st.booleans()):
         parts.append(draw(st.sampled_from(("B", "B[e=0.001]", "B[a=F]"))))
@@ -191,9 +199,31 @@ def _conv_modifiers(draw: st.DrawFn, spatial_shape: list[int]) -> tuple[str, lis
             (size + 2 * padding - kernel_size) // stride + 1 for size in spatial_shape
         ]
     elif pool_kind == "q":
-        output_size = draw(st.integers(min_value=1, max_value=3))
-        parts.append(f"Pq[{output_size}]")
-        spatial_shape = [output_size] * len(spatial_shape)
+        if draw(st.booleans()):
+            output_size = draw(st.integers(min_value=1, max_value=3))
+            parts.append(f"Pq[{output_size}]")
+            spatial_shape = [output_size] * len(spatial_shape)
+        else:
+            targets: list[str] = []
+            resolved_targets: list[int] = []
+            for dimension, (input_size, current_size) in enumerate(
+                zip(input_spatial_shape, spatial_shape, strict=True),
+                start=1,
+            ):
+                target = draw(
+                    st.sampled_from(
+                        (
+                            (str(dimension), dimension),
+                            (f"s{dimension}", input_size),
+                            (f"s{dimension}/2", input_size // 2),
+                            ("n", current_size),
+                        )
+                    )
+                )
+                targets.append(target[0])
+                resolved_targets.append(target[1])
+            parts.append(f"Pq[{':'.join(targets)}]")
+            spatial_shape = resolved_targets
 
     if draw(st.booleans()):
         parts.append(draw(st.sampled_from(("D[p=0.2]", "Ds[p=0.2]"))))
@@ -208,7 +238,22 @@ def _linear_architectures(draw: st.DrawFn) -> ArchitectureCase:
     parts: list[str] = []
     for _ in range(hidden_count):
         explicit_width = str(draw(st.integers(min_value=1, max_value=32)))
-        width = draw(st.sampled_from((explicit_width, "d", "d*1", "d*1.5", "d*2", "o")))
+        divisor = draw(st.integers(min_value=1, max_value=input_width))
+        fine_scale = "d*0.125" if input_width >= 8 else "d*0.5"
+        width = draw(
+            st.sampled_from(
+                (
+                    explicit_width,
+                    "d",
+                    "o",
+                    "d*1.5",
+                    "d*10",
+                    fine_scale,
+                    f"d/{divisor}",
+                    f"{explicit_width}*2",
+                )
+            )
+        )
         parts.append(f"L[{width}]{_linear_modifiers(draw)}")
     parts.append("L[o]")
     return "".join(parts), input_width, output_width
@@ -225,7 +270,8 @@ def _conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
             max_size=spatial_rank,
         )
     )
-    input_shape = (input_channels, *spatial_shape)
+    input_spatial_shape = tuple(spatial_shape)
+    input_shape = (input_channels, *input_spatial_shape)
     output_width = draw(st.integers(min_value=1, max_value=8))
     conv_count = draw(st.integers(min_value=1, max_value=3))
     parts: list[str] = []
@@ -235,8 +281,19 @@ def _conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
         maximum_kernel = min(5, min(size + 2 * padding for size in spatial_shape))
         kernel_size = draw(st.integers(min_value=1, max_value=maximum_kernel))
         stride = draw(st.integers(min_value=1, max_value=3))
-        output_channels = draw(st.integers(min_value=1, max_value=8))
-        arguments = [str(output_channels), f"k={kernel_size}"]
+        explicit_channels = str(draw(st.integers(min_value=1, max_value=8)))
+        output_channels = draw(
+            st.sampled_from(
+                (
+                    explicit_channels,
+                    "c",
+                    "o",
+                    "c*2",
+                    "s1/2",
+                )
+            )
+        )
+        arguments = [output_channels, f"k={kernel_size}"]
         if stride != 1:
             arguments.append(f"s={stride}")
         if padding:
@@ -245,7 +302,11 @@ def _conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
         spatial_shape = [
             (size + 2 * padding - kernel_size) // stride + 1 for size in spatial_shape
         ]
-        modifiers, spatial_shape = _conv_modifiers(draw, spatial_shape)
+        modifiers, spatial_shape = _conv_modifiers(
+            draw,
+            spatial_shape,
+            input_spatial_shape,
+        )
         parts.append(modifiers)
 
     parts.append("F")
@@ -291,7 +352,15 @@ def _canonical_params(draw: st.DrawFn) -> dict[str, str | None]:
     conv_count = draw(st.integers(min_value=0, max_value=2))
     for _ in range(conv_count):
         params[f"C{block_index}"] = draw(
-            st.sampled_from(("4,k=1", "6,k=3,p=1", "8,k=2,s=2"))
+            st.sampled_from(
+                (
+                    "4,k=1",
+                    "6,k=3,p=1",
+                    "8,k=2,s=2",
+                    "c*2,k=3,p=1",
+                    "o,k=1",
+                )
+            )
         )
         if draw(st.booleans()):
             params[f"B{block_index}"] = draw(st.sampled_from(("", "a=F")))
@@ -299,7 +368,7 @@ def _canonical_params(draw: st.DrawFn) -> dict[str, str | None]:
             params[f"A{block_index}"] = draw(st.sampled_from(("re", "ta", "lr[n=0.2]")))
         if draw(st.booleans()):
             params[f"P{block_index}"] = draw(
-                st.sampled_from(("m,k=2", "a,k=2,s=1", "q,1"))
+                st.sampled_from(("m,k=2", "a,k=2,s=1", "q,1", "q,s1/2:n"))
             )
         if draw(st.booleans()):
             params[f"D{block_index}"] = draw(st.sampled_from(("p=0.2", "s,p=0.2")))
@@ -307,7 +376,10 @@ def _canonical_params(draw: st.DrawFn) -> dict[str, str | None]:
 
     hidden_count = draw(st.integers(min_value=0, max_value=3))
     for _ in range(hidden_count):
-        params[f"L{block_index}"] = str(draw(st.integers(min_value=1, max_value=32)))
+        explicit_width = str(draw(st.integers(min_value=1, max_value=32)))
+        params[f"L{block_index}"] = draw(
+            st.sampled_from((explicit_width, "d", "d*10", "d*0.125", "d/3", "o*2"))
+        )
         if draw(st.booleans()):
             params[f"B{block_index}"] = draw(st.sampled_from(("", "a=F")))
         if draw(st.booleans()):
@@ -330,6 +402,20 @@ def test_documented_terminal_sets_match_metadata() -> None:
     } == NAMED_ARGUMENT_KEYS
 
 
+def test_metadata_declares_each_argument_value_class() -> None:
+    value_classes: set[str] = set()
+
+    for component_code in NAMED_ARGUMENT_KEYS:
+        argument_metadata = _effective_metadata(component_code).get("arg", {})
+        for fixed_metadata in argument_metadata.get("fixed", ()):
+            assert isinstance(fixed_metadata, dict)
+            value_classes.add(fixed_metadata["value_class"])
+        for named_metadata in argument_metadata.get("named", {}).values():
+            value_classes.add(named_metadata["value_class"])
+
+    assert value_classes == {"geometry", "option", "size"}
+
+
 def test_empty_component_stream_parses_and_builds() -> None:
     assert parse_component("") == []
     assert len(build("", 8, 2)) == 0
@@ -346,9 +432,15 @@ def test_argumentless_components_reject_argument_lists(nnstring: str) -> None:
 
 @pytest.mark.parametrize(
     ("nnstring", "out_features"),
-    [("L[o*2]", 6), ("L[4*1.5]", 6)],
+    [
+        ("L[o*2]", 6),
+        ("L[4*1.5]", 6),
+        ("L[d/3]", 2),
+        ("L[d*10]", 80),
+        ("L[d*0.125]", 1),
+    ],
 )
-def test_scale_expressions_accept_symbol_and_integer_bases(
+def test_size_expressions_accept_general_operators_and_multipliers(
     nnstring: str,
     out_features: int,
 ) -> None:
@@ -394,8 +486,16 @@ def test_builds_every_grammar_example(
         ("C[4,k=3]", 8, ArgumentError),
         ("Pm[k=2]", 8, ArgumentError),
         ("Ds", 8, ArgumentError),
-        ("L[d]", (3, 8), ArgumentError),
-        ("L[d*2]", (3, 8), ArgumentError),
+        ("L[c]", 8, ArgumentError),
+        ("L[s1]", 8, ArgumentError),
+        ("FL[s2]", (3, 8), ArgumentError),
+        ("FL[s3]", (3, 8, 9), ArgumentError),
+        ("Pq[4:2]", (3, 8), ArgumentError),
+        ("Pq[4:2:1]", (3, 8, 9), ArgumentError),
+        ("Pq[4:2]", (3, 8, 9, 10), ArgumentError),
+        ("L[d*2/3]", 8, ArgumentError),
+        ("Pq[1:2:3:4]", (3, 8, 9, 10), ArgumentError),
+        ("C[4,k=c*2]", (3, 8), ArgumentError),
         ("C[4,k=3]", (3, 2), ArgumentError),
         ("C[4,k=3,p=0]", (3, 8), ArgumentError),
     ],

@@ -28,7 +28,7 @@ component = linear
           | pooling
           | flatten ;
 
-linear = "L", "[", linear_width, { ",", named_argument }, "]" ;
+linear = "L", "[", size_value, { ",", named_argument }, "]" ;
 batch_norm = "B", [ bracketed_named_arguments ] ;
 
 activation = "A", activation_without_arguments
@@ -36,11 +36,11 @@ activation = "A", activation_without_arguments
              [ bracketed_named_arguments ] ;
 
 dropout = "D", [ "s" ], [ bracketed_named_arguments ] ;
-convolution = "C", "[", positive_integer,
+convolution = "C", "[", size_value,
               { ",", named_argument }, "]" ;
 
 pooling = standard_pool, [ bracketed_named_arguments ]
-        | "Pq", "[", positive_integer, "]" ;
+        | "Pq", "[", per_dimension_value, "]" ;
 standard_pool = "Pm" | "Pa" ;
 flatten = "F" ;
 
@@ -49,20 +49,27 @@ bracketed_named_arguments = "[",
                             "]" ;
 named_argument = lowercase_letter, "=", value ;
 
-linear_width = symbol | unsigned_integer | scale_expression ;
-scale_expression = (symbol | unsigned_integer), "*", digit,
-                   [ [ "." ], digit, [ digit ] ] ;
+size_value = size_base, [ multiplication | division ] ;
+size_base = symbol | unsigned_integer ;
+multiplication = "*", (unsigned_integer | unsigned_decimal) ;
+division = "/", positive_integer ;
+
+per_dimension_value = dimension_value,
+                      [ ":", dimension_value,
+                        [ ":", dimension_value ] ] ;
+dimension_value = size_value | "n" ;
 
 value = symbol
       | unsigned_integer
       | signed_integer
       | unsigned_decimal
       | signed_decimal
-      | scale_expression
+      | size_value
+      | per_dimension_value
       | boolean
       | mapped_value_code ;
 
-symbol = "d" | "o" ;
+symbol = "c" | "d" | "o" | "s1" | "s2" | "s3" ;
 boolean = "T" | "F" ;
 mapped_value_code = "t" | "n" ;
 unsigned_integer = digit, { digit } ;
@@ -83,10 +90,31 @@ lowercase_letter = "a" | "b" | "c" | "d" | "e" | "f" | "g"
 builds an empty sequential model. It is not representable by the flat parameter
 encoding, which requires a final output block.
 
-The generic value productions show all supported lexical forms. The component
-metadata patterns below are authoritative for each argument and deliberately admit
-only a subset of those forms. Positional arguments MUST precede named arguments.
-Commas separate arguments; whitespace is never ignored.
+The generic value productions show all supported lexical forms. Component metadata
+assigns each argument a value class: **size**, **geometry**, or **option**. Size
+positions admit symbols and size expressions; geometry and option positions admit
+only their metadata patterns. The current size positions are `L` widths, `C` output
+channels, and `Pq` targets. Components added to the language inherit this placement
+rule by declaring their metadata class.
+
+Geometry values (`k`, `s`, `p`, and `g`) admit only their literal metadata patterns
+in v0.1: a deliberate decision, not an omission. Option values likewise admit only
+their metadata patterns.
+
+A size expression contains one base and at most one operation. Multiplication accepts
+any unsigned integer or decimal multiplier; division accepts a positive-integer
+divisor. Operation chaining such as `d*2/3` is deliberately not part of v0.1.
+
+The `:` separator supplies per-dimension values to positions marked per-dimension.
+One value applies to every spatial dimension. A two- or three-element value MUST
+contain exactly one element per spatial dimension. Each element accepts the position's
+value class, and the mapped code `n` means to keep the corresponding running spatial
+dimension. Thus `Pq[4:2]` targets `(4, 2)`, `Pq[4:n]` changes only the first spatial
+dimension, and `Pq[s1/2:n]` may combine an expression with `n`.
+
+The component metadata patterns below are authoritative for literal and option forms.
+Positional arguments MUST precede named arguments. Commas separate arguments;
+whitespace is never ignored.
 
 ### Component and enum terminals
 
@@ -143,23 +171,25 @@ required. `Pq` requires its bracketed positional target size.
 
 ### Argument terminals and value constraints
 
-The non-activation named-argument keys and their metadata value patterns are:
+The non-activation arguments, classes, and literal metadata patterns are:
 
-- `L`: positional width
-  `(d|o|\d+)(\*\d{1}(\.{0,1}\d{1,2})?)?$`; `b` (bias) uses `(T|F)`.
+- `L`: the positional width is a size value whose literal pattern is `\d+$`;
+  `b` (bias) is an option using `(T|F)`.
 - `B`: `e` (epsilon) and `m` (momentum) use `(1|0\.\d{1,10})$`; `a`
-  (affine) and `t` (track running statistics) use `(T|F)`.
-- `D` and `Ds`: `p` uses `(1|0\.\d{1,2})$`; `i` uses `(T|F)`.
-- `C`: the positional output-channel count uses `[1-9]\d*$`. The keys `k`
-  (kernel size), `s` (stride), `p` (padding), and `g` (groups) all use
-  `[1-9]\d*$`; `k` is required. Consequently, the default padding is zero, but
-  an explicitly written convolution padding must be positive.
+  (affine) and `t` (track running statistics) use `(T|F)`; all are options.
+- `D` and `Ds`: option `p` uses `(1|0\.\d{1,2})$`; option `i` uses `(T|F)`.
+- `C`: the positional output-channel count is a size value whose literal pattern
+  is `[1-9]\d*$`. Geometry keys `k` (kernel size), `s` (stride), `p`
+  (padding), and `g` (groups) all use `[1-9]\d*$`; `k` is required.
+  Consequently, the default padding is zero, but an explicitly written
+  convolution padding must be positive.
 - `Pm` and `Pa`: required `k` and optional `s` use `[1-9]\d*$`; optional `p`
-  uses `\d+$` and therefore permits explicit zero.
-- `Pq`: the positional adaptive target uses `[1-9]\d*$`.
+  uses `\d+$` and therefore permits explicit zero. All three are geometry values.
+- `Pq`: the positional adaptive target is a per-dimension size value whose literal
+  element pattern is `[1-9]\d*$`; `n` keeps the corresponding running dimension.
 - `F`: no arguments.
 
-Activation argument values are:
+Activation argument values are options:
 
 - `Alr`: `n` uses `(0(\.\d*)?|1(\.0*)?)$`; `i` uses `(T|F)`.
 - `Age`: `a` uses `(t|n)$`. The code `t` maps to the backend string `tanh`, and
@@ -187,16 +217,26 @@ transition raises `ArgumentError`.
 
 ### Symbol binding
 
-`o` is always bound to the scalar output width supplied by the caller. `d` is bound
-to the original input width only when the original model input is rank 1. It does not
-track the running width. For an originally shaped input, `d` remains unavailable even
-after `F` produces a rank-1 running shape.
+Every symbol binds to the original model input or caller-supplied output and never to
+the running shape:
 
-A linear scale expression multiplies its `d`, `o`, or integer base by its decimal
-multiplier and converts the result to an integer. The multiplier's dot is optional
-at the lexical level, so a dotless run such as `d*23` denotes the integer
-multiplier 23. Because linear components require a rank-1 running shape, a scale
-expression cannot make a linear component valid on a shaped running input.
+- `o` is the scalar output width supplied by the caller.
+- `d` is the product of every dimension in one original input sample; for a rank-1
+  input this equals the input width. For `(3, 32, 32)`, `d` is `3072`.
+- `c` is original input dimension 0 for inputs of rank 2 or greater. Rank-1 inputs
+  have no channel axis, so the symbol is unavailable.
+- `s1`, `s2`, and `s3` are original spatial dimensions 1, 2, and 3. Each is available
+  only when the original input has the corresponding dimension: their minimum input
+  ranks are 2, 3, and 4 respectively.
+
+Using an unavailable symbol raises `ArgumentError` naming the symbol, its minimum
+input rank, and the received rank.
+
+Multiplication converts `base * multiplier` to an integer with `int()` truncation.
+Division uses integer floor semantics: `d/3` is exactly `3` when `d` is `9`. A symbol
+or expression does not relax a component's running-rank rule: `L[d]` is invalid on a
+shaped running input, while `FL[d]` is valid because `F` first produces a rank-1
+running shape.
 
 ### Linear
 
@@ -232,15 +272,18 @@ out = floor((in + 2p - k) / s) + 1
 ```
 
 Every computed spatial dimension MUST be at least 1. `C` requires its positional
-output-channel count and named `k`; its defaults are `s=1`, `p=0`, and `g=1`.
-Convolution changes the leading dimension to the declared output-channel count.
-`Pm` and `Pa` require `k`, default `s` to `k`, default `p=0`, and preserve the leading
-channel count.
+output-channel size value and named `k`; its defaults are `s=1`, `p=0`, and `g=1`.
+Convolution changes the leading dimension to the resolved output-channel count. `Pm`
+and `Pa` require `k`, default `s` to `k`, default `p=0`, and preserve the leading
+channel count. Their geometry arguments remain literal.
 
 ### Adaptive pooling
 
-`Pq[n]` requires rank 2, 3, or 4 and a positive positional target. It preserves the
-leading channel count and replaces every spatial dimension with `n`.
+`Pq[target]` requires rank 2, 3, or 4 and a positional per-dimension size value. It
+preserves the leading channel count. A scalar target replaces every spatial dimension;
+a multi-value target replaces each corresponding dimension; and an `n` element keeps
+the corresponding running dimension. A multi-value target whose element count differs
+from the running spatial rank raises `ArgumentError`.
 
 ### Flatten
 
@@ -332,7 +375,10 @@ of `NNBoltError`.
 | Explicit zero convolution padding | `C[4,k=3,p=0]` | `ArgumentError` |
 | Linear component on a shaped running input | `L[4]` | `ArgumentError` |
 | Spatial component on rank 1 | `C[4,k=3]`, `Pm[k=2]`, `Ds` | `ArgumentError` |
-| `d` or a `d` scale on a shaped model input | `L[d]`, `L[d*2]` | `ArgumentError` |
+| Unavailable original-input symbol | `L[c]` on rank 1, `FL[s2]` on rank 2 | `ArgumentError` |
+| Per-dimension count differs from spatial rank | `Pq[4:2]` on `(3, 8)` | `ArgumentError` |
+| Chained size expression | `L[d*2/3]` | `ArgumentError` |
+| Expression in a geometry argument | `C[4,k=c*2]` | `ArgumentError` |
 | Spatial arithmetic producing an output below 1 | `C[4,k=3]` on `(3, 2)` | `ArgumentError` |
 
 Unknown named arguments and malformed values are detected during argument resolution,
@@ -397,9 +443,12 @@ The parser's documented linear examples are:
 9. `L[d]BD[p=0.5]AreL[o]`
 10. `L[d*1.2]BAreL[d*0.8]BAreL[o]`
 11. `L[d]B[e=0.001,m=0.1]AreL[o]`
+12. `L[d/3]AreL[o]`
+13. `L[d*10]AreL[d*0.125]L[o]`
 
-These use rank-1 input width 10 and output width 3. `d` always denotes the original
-width 10, including after an earlier linear transition.
+Examples 1–11 use rank-1 input width 10 and output width 3. Example 12 uses input
+width 9 and output width 3; example 13 uses input width 16 and output width 3. `d`
+always denotes the original input width, including after an earlier linear transition.
 
 The golden model examples are:
 
@@ -410,6 +459,9 @@ The golden model examples are:
 - `C[16,k=3]BArePm[k=2]FL[o]` with input shape `(8, 64)` and output width 4.
 - `C[8,k=3,p=1]BArePq[2]FL[o]` with input shape `(2, 8, 8, 8)` and output
   width 3.
+- `C[c*2,k=3]Pq[s1/2:n]FL[o]` with input shape `(3, 16, 20)` and output
+  width 2.
+- `Pq[4:2]` with input shape `(3, 16, 20)` and output width 2.
 
 Every string in this section is built by the parametrized grammar-example test. The
 invalid examples in section 4 are likewise exercised with their exact documented

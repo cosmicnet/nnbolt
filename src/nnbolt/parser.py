@@ -14,6 +14,15 @@ from .errors import ArgumentError, ParseError
 from .metadata import bolt_meta
 
 _RESERVED_COMPONENT_CHARACTERS = frozenset("()0123456789")
+_SYMBOLS = frozenset(("c", "d", "o", "s1", "s2", "s3"))
+_SYMBOL_MINIMUM_RANK = {"c": 2, "s1": 2, "s2": 3, "s3": 4}
+_SIZE_BASE_PATTERN = r"(?:c|d|o|s[1-3]|\d+)"
+_MULTIPLICATION_EXPRESSION = re.compile(
+    rf"(?P<base>{_SIZE_BASE_PATTERN})\*(?P<operand>\d+(?:\.\d*)?)"
+)
+_DIVISION_EXPRESSION = re.compile(
+    rf"(?P<base>{_SIZE_BASE_PATTERN})/(?P<operand>[1-9]\d*)"
+)
 
 # Example BOLT strings
 # L[o,b=T]
@@ -182,8 +191,9 @@ def _reserved_syntax_error(character: str, position: int, nnstring: str) -> Pars
 def _parse_value(
     value: str,
     symbols: dict[str, int],
-    value_map: dict[str, str] | None = None,
-) -> bool | int | float | str:
+    input_rank: int,
+    value_map: dict[str, str | None] | None = None,
+) -> bool | int | float | str | None:
     """Parse a validated notation value without executing Python code.
 
     Parameters
@@ -192,12 +202,14 @@ def _parse_value(
         Value from a positional or named argument.
     symbols : dict[str, int]
         Notation symbols and their resolved integer values.
-    value_map : dict[str, str] or None, optional
+    input_rank : int
+        Rank of the original model input used for unavailable-symbol errors.
+    value_map : dict[str, str or None] or None, optional
         Notation codes and their backend string values.
 
     Returns
     -------
-    bool, int, float, or str
+    bool, int, float, str, or None
         Resolved value for the backend constructor.
 
     Raises
@@ -207,25 +219,232 @@ def _parse_value(
     """
     if value_map is not None and value in value_map:
         return value_map[value]
-    if value in symbols:
-        return symbols[value]
-    if value == "d":
-        raise ArgumentError("The 'd' symbol requires a rank-1 input shape.")
+    if value in _SYMBOLS:
+        return _resolve_symbol(value, symbols, input_rank)
     if value == "T":
         return True
     if value == "F":
         return False
-    if "*" in value:
-        base, multiplier = value.split("*", 1)
-        if base == "d" and base not in symbols:
-            raise ArgumentError("The 'd' symbol requires a rank-1 input shape.")
-        base_value = symbols[base] if base in symbols else int(base)
-        return int(base_value * float(multiplier))
+    multiplication = _MULTIPLICATION_EXPRESSION.fullmatch(value)
+    if multiplication is not None:
+        base_value = _resolve_size_base(
+            multiplication.group("base"), symbols, input_rank
+        )
+        return int(base_value * float(multiplication.group("operand")))
+    division = _DIVISION_EXPRESSION.fullmatch(value)
+    if division is not None:
+        base_value = _resolve_size_base(division.group("base"), symbols, input_rank)
+        return base_value // int(division.group("operand"))
     if re.fullmatch(r"-?\d+", value):
         return int(value)
     if re.fullmatch(r"-?\d+\.\d*", value):
         return float(value)
     raise ArgumentError(f"Unknown argument value '{value}'.")
+
+
+def _resolve_symbol(symbol: str, symbols: dict[str, int], input_rank: int) -> int:
+    """Resolve an original-input symbol or report its rank requirement.
+
+    Parameters
+    ----------
+    symbol : str
+        Notation symbol taken from a size value.
+    symbols : dict[str, int]
+        Bindings available for the original input and requested output.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    int
+        Bound value of the symbol.
+
+    Raises
+    ------
+    ArgumentError
+        If the symbol is unavailable for the original input's rank.
+    """
+    if symbol in symbols:
+        return symbols[symbol]
+    minimum_rank = _SYMBOL_MINIMUM_RANK[symbol]
+    raise ArgumentError(
+        f"Symbol '{symbol}' requires input rank {minimum_rank} or greater; "
+        f"received rank {input_rank}."
+    )
+
+
+def _resolve_size_base(base: str, symbols: dict[str, int], input_rank: int) -> int:
+    """Resolve the symbol or unsigned integer at the start of an expression.
+
+    Parameters
+    ----------
+    base : str
+        Expression base: a notation symbol or an unsigned integer.
+    symbols : dict[str, int]
+        Bindings available for the original input and requested output.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    int
+        Resolved base value.
+
+    Raises
+    ------
+    ArgumentError
+        If the base is a symbol unavailable for the original input's rank.
+    """
+    if base in _SYMBOLS:
+        return _resolve_symbol(base, symbols, input_rank)
+    return int(base)
+
+
+def _fixed_argument_metadata(metadata: str | dict) -> dict:
+    """Normalize legacy regex-only fixed-argument metadata.
+
+    Parameters
+    ----------
+    metadata : str or dict
+        Fixed-argument entry: a bare pattern string or a full mapping.
+
+    Returns
+    -------
+    dict
+        Mapping form with ``value`` and ``value_class`` keys.
+    """
+    if isinstance(metadata, str):
+        return {"value": metadata, "value_class": "option"}
+    return metadata
+
+
+def _matches_scalar_value(value: str, metadata: dict) -> bool:
+    """Check one value against its metadata-defined lexical class.
+
+    Parameters
+    ----------
+    value : str
+        Single argument value without any per-dimension separator.
+    metadata : dict
+        Argument metadata carrying the pattern and value class.
+
+    Returns
+    -------
+    bool
+        Whether the value is lexically valid for this argument.
+    """
+    if metadata.get("value_class") == "size":
+        if value in _SYMBOLS:
+            return True
+        if _MULTIPLICATION_EXPRESSION.fullmatch(value) is not None:
+            return True
+        if _DIVISION_EXPRESSION.fullmatch(value) is not None:
+            return True
+    return re.fullmatch(metadata["value"], value) is not None
+
+
+def _matches_argument_value(value: str, metadata: dict) -> bool:
+    """Check a scalar or per-dimension value against argument metadata.
+
+    Parameters
+    ----------
+    value : str
+        Complete argument value, possibly colon-separated per dimension.
+    metadata : dict
+        Argument metadata carrying the pattern, value class, and any map.
+
+    Returns
+    -------
+    bool
+        Whether every element is lexically valid for this argument.
+    """
+    values = value.split(":") if metadata.get("per_dimension") else [value]
+    if len(values) > 3:
+        return False
+    value_map = metadata.get("map", {})
+    return all(
+        item in value_map or _matches_scalar_value(item, metadata) for item in values
+    )
+
+
+def _has_chained_expression(value: str, metadata: dict) -> bool:
+    """Return whether a size value contains more than one operation.
+
+    Parameters
+    ----------
+    value : str
+        Complete argument value, possibly colon-separated per dimension.
+    metadata : dict
+        Argument metadata carrying the value class.
+
+    Returns
+    -------
+    bool
+        Whether any element chains multiplication or division operators.
+    """
+    if metadata.get("value_class") != "size":
+        return False
+    return any(item.count("*") + item.count("/") > 1 for item in value.split(":"))
+
+
+def _parse_argument_value(
+    value: str,
+    metadata: dict,
+    symbols: dict[str, int],
+    input_rank: int,
+) -> bool | int | float | str | None | tuple[int | None, ...]:
+    """Parse a scalar or per-dimension value for a backend constructor.
+
+    Parameters
+    ----------
+    value : str
+        Complete argument value, possibly colon-separated per dimension.
+    metadata : dict
+        Argument metadata carrying the per-dimension flag and any map.
+    symbols : dict[str, int]
+        Bindings available for the original input and requested output.
+    input_rank : int
+        Rank of the original model input.
+
+    Returns
+    -------
+    bool, int, float, str, None, or tuple[int or None, ...]
+        Resolved scalar, or a tuple for per-dimension values.
+
+    Raises
+    ------
+    ArgumentError
+        If any element has no supported explicit representation.
+    """
+    values = value.split(":") if metadata.get("per_dimension") else [value]
+    parsed = tuple(
+        _parse_value(item, symbols, input_rank, metadata.get("map")) for item in values
+    )
+    if len(parsed) == 1:
+        return parsed[0]
+    return parsed
+
+
+def _raise_chained_expression(value: str, metadata: dict) -> None:
+    """Reject size expressions containing multiple operations.
+
+    Parameters
+    ----------
+    value : str
+        Complete argument value, possibly colon-separated per dimension.
+    metadata : dict
+        Argument metadata carrying the value class.
+
+    Raises
+    ------
+    ArgumentError
+        If any element chains multiplication or division operators.
+    """
+    if _has_chained_expression(value, metadata):
+        raise ArgumentError(
+            f"Chained expression '{value}' is not supported; size expressions "
+            "allow at most one operation."
+        )
 
 
 def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
@@ -252,15 +471,21 @@ def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
     ArgumentError
         If an argument is missing, invalid, unknown, or unexpected.
     """
-    return _parse_arg(arg_str, inf, d, o, position_offset=0)
+    return _parse_arg(
+        arg_str,
+        inf,
+        {"d": d, "o": o},
+        input_rank=1,
+        position_offset=0,
+    )
 
 
 def _parse_arg(
     arg_str: str,
     inf: dict,
-    d: int | None,
-    o: int,
+    symbols: dict[str, int],
     *,
+    input_rank: int,
     position_offset: int,
 ) -> tuple[list, dict]:
     """Parse component arguments with a constructor-position offset.
@@ -271,11 +496,10 @@ def _parse_arg(
         String representation of the component arguments.
     inf : dict
         Metadata for the component.
-    d : int or None
-        Default dimensionality resolved by the ``d`` notation symbol. ``None``
-        makes the symbol unavailable for shaped model inputs.
-    o : int
-        Output dimensionality resolved by the ``o`` notation symbol.
+    symbols : dict[str, int]
+        Original-input and output symbols available to argument values.
+    input_rank : int
+        Rank of the original model input used for unavailable-symbol errors.
     position_offset : int
         Number of constructor arguments inferred before the parsed arguments.
 
@@ -289,9 +513,6 @@ def _parse_arg(
     ArgumentError
         If an argument is missing, invalid, unknown, or unexpected.
     """
-    symbols = {"o": o}
-    if d is not None:
-        symbols["d"] = d
     arg_in = arg_str.split(",")
     arg_list = []
     arg_dict = {}
@@ -302,22 +523,29 @@ def _parse_arg(
     # Fixed arguments
     if "fixed" in inf["arg"]:
         for i in range(len(inf["arg"]["fixed"])):
+            argument_metadata = _fixed_argument_metadata(inf["arg"]["fixed"][i])
             if "=" in arg:
                 raise ArgumentError(
                     f"Invalid positional argument '{arg}' at position {pos} for '{inf['name']}'. "
                     "Expected positional values only."
                 )
-            elif not re.match(inf["arg"]["fixed"][i], arg):
+            elif not _matches_argument_value(arg, argument_metadata):
+                _raise_chained_expression(arg, argument_metadata)
                 raise ArgumentError(
                     f"Invalid value '{arg}' at position {pos} for '{inf['name']}'. "
-                    f"Expected format: {inf['arg']['fixed'][i]}."
+                    f"Expected format: {argument_metadata['value']}."
                 )
             elif arg == "":
                 raise ArgumentError(
                     f"Missing argument at position {pos} for '{inf['name']}'."
                 )
             else:
-                arg = _parse_value(arg, symbols)
+                arg = _parse_argument_value(
+                    arg,
+                    argument_metadata,
+                    symbols,
+                    input_rank,
+                )
             arg_list.append(arg)
             pos += 1
             arg = next(argiter, "")
@@ -328,16 +556,18 @@ def _parse_arg(
             if "=" in arg:
                 key, value = arg.split("=", 1)
                 if key in inf["arg"]["named"]:
-                    if not re.match(inf["arg"]["named"][key]["value"], value):
+                    named_metadata = inf["arg"]["named"][key]
+                    if not _matches_argument_value(value, named_metadata):
+                        _raise_chained_expression(value, named_metadata)
                         raise ArgumentError(
                             f"Invalid named argument '{key}={value}' for '{inf['name']}'. "
-                            f"Expected format: {inf['arg']['named'][key]['value']}."
+                            f"Expected format: {named_metadata['value']}."
                         )
-                    named_metadata = inf["arg"]["named"][key]
-                    parsed_value = _parse_value(
+                    parsed_value = _parse_argument_value(
                         value,
+                        named_metadata,
                         symbols,
-                        named_metadata.get("map"),
+                        input_rank,
                     )
                     arg_dict[named_metadata["key"]] = parsed_value
                 else:

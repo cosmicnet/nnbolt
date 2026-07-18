@@ -27,12 +27,13 @@ bolt_meta: dict[str, dict] = {
         "arg": {
             "req": True,
             "fixed": [
-                r"(d|o|\d+)(\*\d{1}(\.{0,1}\d{1,2})?)?$",
+                {"value": r"\d+$", "value_class": "size"},
             ],
             "named": {
                 "b": {
                     "key": "bias",
                     "value": r"(T|F)",
+                    "value_class": "option",
                 },
             },
         },
@@ -48,18 +49,22 @@ bolt_meta: dict[str, dict] = {
                 "e": {
                     "key": "eps",
                     "value": r"(1|0\.\d{1,10})$",
+                    "value_class": "option",
                 },
                 "m": {
                     "key": "momentum",
                     "value": r"(1|0\.\d{1,10})$",
+                    "value_class": "option",
                 },
                 "a": {
                     "key": "affine",
                     "value": r"(T|F)",
+                    "value_class": "option",
                 },
                 "t": {
                     "key": "track_running_stats",
                     "value": r"(T|F)",
+                    "value_class": "option",
                 },
             },
         },
@@ -86,8 +91,13 @@ bolt_meta: dict[str, dict] = {
                         "n": {
                             "key": "negative_slope",
                             "value": r"(0(\.\d*)?|1(\.0*)?)$",
+                            "value_class": "option",
                         },
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "LeakyReLU",
@@ -100,6 +110,7 @@ bolt_meta: dict[str, dict] = {
                         "a": {
                             "key": "approximate",
                             "value": r"(t|n)$",
+                            "value_class": "option",
                             "map": {"t": "tanh", "n": "none"},
                         },
                     },
@@ -111,8 +122,16 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "a": {"key": "alpha", "value": r"\d+(\.\d*)?$"},
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "a": {
+                            "key": "alpha",
+                            "value": r"\d+(\.\d*)?$",
+                            "value_class": "option",
+                        },
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "ELU",
@@ -122,7 +141,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "SELU",
@@ -132,8 +155,16 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "n": {"key": "num_parameters", "value": r"\d+$"},
-                        "i": {"key": "init", "value": r"\d+(\.\d*)?$"},
+                        "n": {
+                            "key": "num_parameters",
+                            "value": r"\d+$",
+                            "value_class": "option",
+                        },
+                        "i": {
+                            "key": "init",
+                            "value": r"\d+(\.\d*)?$",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "PReLU",
@@ -154,6 +185,7 @@ bolt_meta: dict[str, dict] = {
                         "l": {
                             "key": "lambd",
                             "value": r"(1|0\.\d{1,2})$",
+                            "value_class": "option",
                         },
                     },
                 },
@@ -167,6 +199,7 @@ bolt_meta: dict[str, dict] = {
                         "l": {
                             "key": "lambd",
                             "value": r"(1|0\.\d{1,2})$",
+                            "value_class": "option",
                         },
                     },
                 },
@@ -181,7 +214,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "SiLU",
@@ -191,7 +228,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "Mish",
@@ -204,10 +245,12 @@ bolt_meta: dict[str, dict] = {
                         "b": {
                             "key": "beta",
                             "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
                         },
                         "t": {
                             "key": "threshold",
                             "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
                         },
                     },
                 },
@@ -225,12 +268,18 @@ bolt_meta: dict[str, dict] = {
                         "n": {
                             "key": "min_val",
                             "value": r"-?\d+(\.\d*)?$",
+                            "value_class": "option",
                         },
                         "x": {
                             "key": "max_val",
                             "value": r"-?\d+(\.\d*)?$",
+                            "value_class": "option",
                         },
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "Hardtanh",
@@ -240,7 +289,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "Hardswish",
@@ -250,7 +303,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "Hardsigmoid",
@@ -267,8 +324,13 @@ bolt_meta: dict[str, dict] = {
                         "a": {
                             "key": "alpha",
                             "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
                         },
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "CELU",
@@ -281,12 +343,18 @@ bolt_meta: dict[str, dict] = {
                         "l": {
                             "key": "lower",
                             "value": r"(1|0\.\d{1,2})$",
+                            "value_class": "option",
                         },
                         "u": {
                             "key": "upper",
                             "value": r"(1|0\.\d{1,2})$",
+                            "value_class": "option",
                         },
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "RReLU",
@@ -296,7 +364,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "i": {"key": "inplace", "value": r"(T|F)"},
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "ReLU6",
@@ -306,7 +378,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "d": {"key": "dim", "value": r"-?\d+$"},
+                        "d": {
+                            "key": "dim",
+                            "value": r"-?\d+$",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "Softmax",
@@ -316,7 +392,11 @@ bolt_meta: dict[str, dict] = {
                 "arg": {
                     "req": False,
                     "named": {
-                        "d": {"key": "dim", "value": r"-?\d+$"},
+                        "d": {
+                            "key": "dim",
+                            "value": r"-?\d+$",
+                            "value_class": "option",
+                        },
                     },
                 },
                 "torch": "LogSoftmax",
@@ -344,10 +424,12 @@ bolt_meta: dict[str, dict] = {
                 "p": {
                     "key": "p",
                     "value": r"(1|0\.\d{1,2})$",
+                    "value_class": "option",
                 },
                 "i": {
                     "key": "inplace",
                     "value": r"(T|F)",
+                    "value_class": "option",
                 },
             },
         },
@@ -358,26 +440,32 @@ bolt_meta: dict[str, dict] = {
         "shape_rule": "convolution",
         "arg": {
             "req": True,
-            "fixed": [r"[1-9]\d*$"],
+            "fixed": [
+                {"value": r"[1-9]\d*$", "value_class": "size"},
+            ],
             "named": {
                 "k": {
                     "key": "kernel_size",
                     "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
                     "required": True,
                 },
                 "s": {
                     "key": "stride",
                     "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
                     "default": 1,
                 },
                 "p": {
                     "key": "padding",
                     "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
                     "default": 0,
                 },
                 "g": {
                     "key": "groups",
                     "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
                     "default": 1,
                 },
             },
@@ -400,16 +488,19 @@ bolt_meta: dict[str, dict] = {
                         "k": {
                             "key": "kernel_size",
                             "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
                             "required": True,
                         },
                         "s": {
                             "key": "stride",
                             "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
                             "default_from": "kernel_size",
                         },
                         "p": {
                             "key": "padding",
                             "value": r"\d+$",
+                            "value_class": "geometry",
                             "default": 0,
                         },
                     },
@@ -428,16 +519,19 @@ bolt_meta: dict[str, dict] = {
                         "k": {
                             "key": "kernel_size",
                             "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
                             "required": True,
                         },
                         "s": {
                             "key": "stride",
                             "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
                             "default_from": "kernel_size",
                         },
                         "p": {
                             "key": "padding",
                             "value": r"\d+$",
+                            "value_class": "geometry",
                             "default": 0,
                         },
                     },
@@ -453,7 +547,14 @@ bolt_meta: dict[str, dict] = {
                 "shape_rule": "adaptive_pool",
                 "arg": {
                     "req": True,
-                    "fixed": [r"[1-9]\d*$"],
+                    "fixed": [
+                        {
+                            "value": r"[1-9]\d*$",
+                            "value_class": "size",
+                            "per_dimension": True,
+                            "map": {"n": None},
+                        },
+                    ],
                 },
                 "torch": {
                     2: "AdaptiveAvgPool1d",

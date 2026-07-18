@@ -22,3 +22,4 @@ assistance.
 2026-07-15 | GPT-5.6 Sol Codex (OpenAI) | WO-09 parameter-block conversion | generalized parameter emission to convolutional blocks, added inverse conversion and round-trip coverage, and removed the typing relaxation
 2026-07-15 | GPT-5.6 Sol Codex (OpenAI) | WO-10 formal grammar and property tests | authored the normative language definition, deterministic grammar properties, metadata checks, and example coverage
 2026-07-16 | Claude Fable 5 (Anthropic), Claude Code | WO-01..WO-10 implementation reviews | independent verification of gates and spec compliance for every implementing commit to date, with occasional review-stage corrections included in those commits; owner reviewed and decided throughout
+2026-07-18 | GPT-5.6 Sol Codex (OpenAI) | WO-10b expression completeness | implemented original-input symbols, general size expressions, metadata-driven placement, per-dimension adaptive targets, documentation, and tests

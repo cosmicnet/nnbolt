@@ -31,6 +31,10 @@ configurable; no hard limit on parameter-dict block counts; string-valued named
 arguments use single-letter codes mapped in component metadata (e.g. GELU
 `a=t` for `approximate="tanh"`), never raw backend strings; activations newer than
 the supported torch floor are feature-detected rather than raising import errors;
+input symbols (`c`, product-of-input `d`, `o`, and `s1`–`s3`) stay bound to the
+original input or requested output; symbols and one-operation expressions are legal
+in every size/count position, while geometry arguments remain literal; `:` separates
+per-dimension values in positions whose metadata permits them;
 Python ≥ 3.10.
 
 ## Work orders
@@ -47,7 +51,7 @@ Python ≥ 3.10.
 | 08 | Expand the activation set; freeze the code table | `feat:` | done |
 | 09 | Generalize `from_params` to conv blocks; add `to_params` | `feat:` | done |
 | 10 | Formal grammar (EBNF + reserved syntax) and property-based tests | `docs:` | done |
-| 10b | Expression completeness: input symbols (`c`, generalized `d`, `s1`–`s3`), division, general multipliers, per-dimension values | `feat:` | pending |
+| 10b | Expression completeness: input symbols (`c`, generalized `d`, `s1`–`s3`), division, general multipliers, per-dimension values | `feat:` | done |
 | 10c | Argument completeness for existing components: dilation, conv bias, padding modes, ceil-mode, per-dimension geometry | `feat:` | pending |
 | 10d | Component completeness: every remaining Sequential-compatible torch.nn layer family, plus an executable completeness inventory | `feat:` | pending |
 | 11 | Public API polish (`build`, `parse`, `validate`, `describe`, params) | `feat!:` | pending |
