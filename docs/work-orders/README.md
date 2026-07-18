@@ -18,8 +18,10 @@ The process, designed for auditability:
 2. An implementing agent executes the spec. Agents never commit: at a commit-worthy
    point the agent stops and reports a summary and a proposed Conventional Commit
    message.
-3. The owner reviews the diff and makes the implementing commit (signed, with a
-   `Co-Authored-By` trailer disclosing the AI tool used).
+3. The owner reviews the diff — a review that may include corrections from the
+   owner and from a reviewing agent, disclosed in `AI_USAGE.md` — and makes the
+   implementing commit (signed, with a `Co-Authored-By` trailer disclosing the
+   implementing AI tool).
 
 Together with `AI_USAGE.md` (the append-only assistance log) and the per-commit
 trailers, these specs form the project's contemporaneous record of AI involvement.

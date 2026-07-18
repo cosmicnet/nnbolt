@@ -46,7 +46,10 @@ Python ≥ 3.10.
 | 07 | Convolutional components: conv, pooling, flatten, spatial dropout | `feat:` | done |
 | 08 | Expand the activation set; freeze the code table | `feat:` | done |
 | 09 | Generalize `from_params` to conv blocks; add `to_params` | `feat:` | done |
-| 10 | Formal grammar (EBNF + reserved syntax) and property-based tests | `docs:` | pending |
+| 10 | Formal grammar (EBNF + reserved syntax) and property-based tests | `docs:` | done |
+| 10b | Expression completeness: input symbols (`c`, generalized `d`, `s1`–`s3`), division, general multipliers, per-dimension values | `feat:` | pending |
+| 10c | Argument completeness for existing components: dilation, conv bias, padding modes, ceil-mode, per-dimension geometry | `feat:` | pending |
+| 10d | Component completeness: every remaining Sequential-compatible torch.nn layer family, plus an executable completeness inventory | `feat:` | pending |
 | 11 | Public API polish (`build`, `parse`, `validate`, `describe`, params) | `feat!:` | pending |
 | 12 | Strictness ratchet: full lint/type/coverage targets | `chore:` | pending |
 | 13 | Documentation: README, examples, Sphinx, contribution guides | `docs:` | pending |
@@ -57,6 +60,29 @@ Python ≥ 3.10.
 A `LICENSE` file is deliberately absent until institutional approval for an
 open-source release is complete; it will be added before the repository becomes
 public, alongside the release workflow.
+
+## WO-10 corrections
+
+While reviewing the formal grammar (WO-10) for human approval, I noticed that the
+convolutional work orders had quietly lost one of the notation's defining features: 
+strings that adapt to their input. `L[d*2]` works for tabular input, but nothing in the
+convolutional syntax could reference the input at all as every size was a fixed integer.
+On further investigation, I found the implemented language had been narrowed against the
+backend in many places without any recorded decision:
+missing arguments (dilation, convolution bias, padding modes, ceil-mode), missing 
+per-dimension values, and missing layers and whole families (transposed convolutions, 
+upsampling, further normalizations, embeddings, and more).
+
+The only restriction I actually wanted for v0.1 is `nn.Sequential` compatibility:
+single tensor in, single tensor out. Therefore, after dicussing these issues with Claude
+Fable, development has been extended here to include work orders 10b, 10c, and 10d bring
+the language up to that rule before the grammar is finalized. 10b restores and 
+generalizes input-adaptive expressions, 10c completes the arguments of existing 
+components, and 10d adds the missing families along with an executable completeness 
+inventory. After them, every exclusion that remains is documented with the structural 
+reason it cannot fit a Sequential pipe.
+
+Lyle Hopkins
 
 ## Beyond v0.1
 
