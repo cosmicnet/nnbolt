@@ -71,7 +71,8 @@ value = symbol
 
 symbol = "c" | "d" | "o" | "s1" | "s2" | "s3" ;
 boolean = "T" | "F" ;
-mapped_value_code = "t" | "n" ;
+mapped_value_code = "t" | "n" | "z" | "r" | "e" | "c"
+                  | "s" | "v" ;
 unsigned_integer = digit, { digit } ;
 positive_integer = nonzero_digit, { digit } ;
 signed_integer = [ "-" ], unsigned_integer ;
@@ -97,9 +98,10 @@ only their metadata patterns. The current size positions are `L` widths, `C` out
 channels, and `Pq` targets. Components added to the language inherit this placement
 rule by declaring their metadata class.
 
-Geometry values (`k`, `s`, `p`, and `g`) admit only their literal metadata patterns
-in v0.1: a deliberate decision, not an omission. Option values likewise admit only
-their metadata patterns.
+Geometry values (`k`, `s`, `p`, `d`, and `g`) admit only their literal metadata
+patterns in v0.1: a deliberate decision, not an omission. Option values likewise
+admit only their metadata patterns. The `g` group count remains scalar; the argument
+tables identify geometry positions that permit per-dimension values.
 
 A size expression contains one base and at most one operation. Multiplication accepts
 any unsigned integer or decimal multiplier; division accepts a positive-integer
@@ -108,9 +110,20 @@ divisor. Operation chaining such as `d*2/3` is deliberately not part of v0.1.
 The `:` separator supplies per-dimension values to positions marked per-dimension.
 One value applies to every spatial dimension. A two- or three-element value MUST
 contain exactly one element per spatial dimension. Each element accepts the position's
-value class, and the mapped code `n` means to keep the corresponding running spatial
-dimension. Thus `Pq[4:2]` targets `(4, 2)`, `Pq[4:n]` changes only the first spatial
-dimension, and `Pq[s1/2:n]` may combine an expression with `n`.
+value class. Geometry elements are literal integers and size elements follow the size
+placement rule. For adaptive targets, the mapped code `n` means to keep the
+corresponding running spatial dimension. Thus `C[4,k=3:5]` uses a rectangular kernel,
+`Pq[4:2]` targets `(4, 2)`, `Pq[4:n]` changes only the first spatial dimension, and
+`Pq[s1/2:n]` may combine an expression with `n`.
+
+Mapped padding codes are scalar alternatives and MUST NOT appear inside a
+per-dimension numeric value. Thus `p=s` and `p=v` are valid, while `p=s:1`, `p=1:v`,
+and `p=s:v` are invalid.
+
+Argument metadata MAY declare the running-shape ranks on which an argument is
+available. Using such an argument at another rank raises `ArgumentError` naming the
+resolved backend family and the supported ranks. This restriction is independent of
+the component family's own rank table.
 
 The component metadata patterns below are authoritative for literal and option forms.
 Positional arguments MUST precede named arguments. Commas separate arguments;
@@ -179,19 +192,33 @@ The non-activation arguments, classes, and literal metadata patterns are:
   (affine) and `t` (track running statistics) use `(T|F)`; all are options.
 - `D` and `Ds`: option `p` uses `(1|0\.\d{1,2})$`; option `i` uses `(T|F)`.
 - `C`: the positional output-channel count is a size value whose literal pattern
-  is `[1-9]\d*$`. Geometry keys `k` (kernel size), `s` (stride), `p`
-  (padding), and `g` (groups) all use `[1-9]\d*$`; `k` is required.
-  Consequently, the default padding is zero, but an explicitly written
-  convolution padding must be positive.
-- `Pm` and `Pa`: required `k` and optional `s` use `[1-9]\d*$`; optional `p`
-  uses `\d+$` and therefore permits explicit zero. All three are geometry values.
+  is `[1-9]\d*$`. Required `k` (kernel size), optional `s` (stride), and optional
+  `d` (dilation) use `[1-9]\d*$` per element and permit per-dimension values.
+  Optional `p` (padding) uses `\d+$` per element and permits per-dimension values,
+  so explicit zero padding is valid; its scalar alternatives are `s` for backend
+  `"same"` and `v` for backend `"valid"`. Optional scalar `g` (groups) uses
+  `[1-9]\d*$`. Option `b` (bias) uses `(T|F)`. Option `m` (padding mode) uses
+  `(z|r|e|c)$`, mapping respectively to backend `"zeros"`, `"reflect"`,
+  `"replicate"`, and `"circular"`. Defaults are `s=1`, `p=0`, `d=1`, `g=1`,
+  `b=T`, and `m=z`.
+- `Pm`: required `k` and optional `s` and `d` use `[1-9]\d*$` per element;
+  optional `p` uses `\d+$` per element. All four are per-dimension geometry
+  values. Option `c` (ceil mode) uses `(T|F)`. Defaults are `s=k`, `p=0`, `d=1`,
+  and `c=F`.
+- `Pa`: required `k` and optional `s` use `[1-9]\d*$` per element; optional `p`
+  uses `\d+$` per element. All three are per-dimension geometry values. Options
+  `c` (ceil mode) and `u` (count include pad) use `(T|F)` and default to `F` and
+  `T`, respectively. Option `v` (divisor override) uses `[1-9]\d*$` and is
+  available only at running ranks 3 and 4, which resolve to `AvgPool2d` and
+  `AvgPool3d`; `AvgPool1d` has no corresponding backend argument. The default
+  stride is `s=k`, and the default padding is `p=0`. `Pa` has no dilation.
 - `Pq`: the positional adaptive target is a per-dimension size value whose literal
   element pattern is `[1-9]\d*$`; `n` keeps the corresponding running dimension.
 - `F`: no arguments.
 
 Activation argument values are options:
 
-- `Alr`: `n` uses `(0(\.\d*)?|1(\.0*)?)$`; `i` uses `(T|F)`.
+- `Alr`: `n` uses `\d+(\.\d*)?$`; `i` uses `(T|F)`.
 - `Age`: `a` uses `(t|n)$`. The code `t` maps to the backend string `tanh`, and
   `n` maps to `none`; raw backend strings are not language values.
 - `Ael`: `a` uses `\d+(\.\d*)?$`; `i` uses `(T|F)`.
@@ -264,18 +291,47 @@ invalid.
 ### Convolution and ordinary pooling
 
 `C`, `Pm`, and `Pa` require rank 2, 3, or 4. The first dimension is the channel count;
-all remaining dimensions are spatial. Scalar `k`, `s`, and `p` values apply to every
-spatial dimension. Each output dimension is
+all remaining dimensions are spatial. Scalar geometry applies to every spatial
+dimension. A per-dimension geometry count that differs from the running spatial rank
+raises `ArgumentError`.
+
+For numeric padding, the base sliding-window arithmetic for each spatial dimension is
 
 ```text
-out = floor((in + 2p - k) / s) + 1
+numerator = in + 2p - dil * (k - 1) - 1
+out = floor(numerator / s) + 1
 ```
 
-Every computed spatial dimension MUST be at least 1. `C` requires its positional
-output-channel size value and named `k`; its defaults are `s=1`, `p=0`, and `g=1`.
-Convolution changes the leading dimension to the resolved output-channel count. `Pm`
-and `Pa` require `k`, default `s` to `k`, default `p=0`, and preserve the leading
-channel count. Their geometry arguments remain literal.
+`C` uses its written dilation, defaulting `dil=1`. It requires its positional
+output-channel size value and named `k`; its other defaults are `s=1`, `p=0`, `g=1`,
+`b=T`, and `m=z`. Numeric `p=0` is equivalent to omitted padding. `p=v` is backend
+`"valid"` and uses the numeric arithmetic with `p=0`. `p=s` is backend `"same"`,
+keeps every spatial dimension unchanged, and MUST have stride 1 in every dimension.
+The `m` padding mode changes how padded values are supplied but does not change shape
+arithmetic. Convolution changes the leading dimension to the resolved output-channel
+count.
+
+`Pm` and `Pa` require `k`, default `s` to `k`, default `p=0`, and preserve the leading
+channel count. `Pm` uses its written dilation and defaults `dil=1`; `Pa` always uses
+`dil=1`. With `c=F`, both use the floor formula above. With `c=T`, they first use
+ceiling division:
+
+```text
+out = ceil(numerator / s) + 1
+```
+
+They then apply PyTorch's final-window adjustment. If the last candidate window starts
+at or beyond `in + p`, it lies wholly in the right padded region and is dropped:
+
+```text
+if (out - 1) * s >= in + p:
+    out = out - 1
+```
+
+For the boundary case `in=5`, `k=2`, `s=2`, `p=1`, and `dil=1`, ceiling division
+naively gives 4, but the final-window adjustment gives the backend output 3. Every
+computed spatial dimension MUST be at least 1. `Pa` options `u` and `v` change the
+averaging divisor but do not change the propagated shape.
 
 ### Adaptive pooling
 
@@ -372,11 +428,15 @@ of `NNBoltError`.
 | Missing linear width | `L` | `ParseError` |
 | Missing convolution kernel | `C[4]` | `ArgumentError` |
 | Missing adaptive-pool target | `Pq` | `ParseError` |
-| Explicit zero convolution padding | `C[4,k=3,p=0]` | `ArgumentError` |
 | Linear component on a shaped running input | `L[4]` | `ArgumentError` |
 | Spatial component on rank 1 | `C[4,k=3]`, `Pm[k=2]`, `Ds` | `ArgumentError` |
 | Unavailable original-input symbol | `L[c]` on rank 1, `FL[s2]` on rank 2 | `ArgumentError` |
 | Per-dimension count differs from spatial rank | `Pq[4:2]` on `(3, 8)` | `ArgumentError` |
+| Geometry count differs from spatial rank | `C[4,k=3:3:3]` on `(3, 8, 9)` | `ArgumentError` |
+| Same padding with non-unit stride | `C[4,k=3,p=s,s=2]` | `ArgumentError` |
+| Padding mode mixed with numeric dimensions | `C[4,k=3,p=s:1]` | `ArgumentError` |
+| Invalid padding or padding-mode code | `C[4,k=3,p=x]`, `C[4,k=3,m=x]` | `ArgumentError` |
+| Argument unavailable for resolved rank | `Pa[k=2,v=2]` on `(3, 8)` (`AvgPool1d`) | `ArgumentError` |
 | Chained size expression | `L[d*2/3]` | `ArgumentError` |
 | Expression in a geometry argument | `C[4,k=c*2]` | `ArgumentError` |
 | Spatial arithmetic producing an output below 1 | `C[4,k=3]` on `(3, 2)` | `ArgumentError` |
@@ -462,6 +522,10 @@ The golden model examples are:
 - `C[c*2,k=3]Pq[s1/2:n]FL[o]` with input shape `(3, 16, 20)` and output
   width 2.
 - `Pq[4:2]` with input shape `(3, 16, 20)` and output width 2.
+- `C[4,k=3:5]` with input shape `(3, 8, 10)` and output width 2, exercising a
+  rectangular kernel.
+- `C[4,k=3,p=s]` with input shape `(3, 8, 10)` and output width 2, preserving
+  both spatial dimensions through same padding.
 
 Every string in this section is built by the parametrized grammar-example test. The
 invalid examples in section 4 are likewise exercised with their exact documented

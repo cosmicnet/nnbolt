@@ -362,8 +362,13 @@ def _matches_argument_value(value: str, metadata: dict) -> bool:
     if len(values) > 3:
         return False
     value_map = metadata.get("map", {})
+    if value in value_map:
+        return True
+    maps_per_dimension = metadata.get("map_per_dimension", True)
     return all(
-        item in value_map or _matches_scalar_value(item, metadata) for item in values
+        (maps_per_dimension and item in value_map)
+        or _matches_scalar_value(item, metadata)
+        for item in values
     )
 
 
@@ -416,9 +421,14 @@ def _parse_argument_value(
     ArgumentError
         If any element has no supported explicit representation.
     """
+    value_map = metadata.get("map")
+    if value_map is not None and value in value_map:
+        return _parse_value(value, symbols, input_rank, value_map)
+
     values = value.split(":") if metadata.get("per_dimension") else [value]
+    element_map = value_map if metadata.get("map_per_dimension", True) else None
     parsed = tuple(
-        _parse_value(item, symbols, input_rank, metadata.get("map")) for item in values
+        _parse_value(item, symbols, input_rank, element_map) for item in values
     )
     if len(parsed) == 1:
         return parsed[0]

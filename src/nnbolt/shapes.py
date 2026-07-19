@@ -244,7 +244,7 @@ def _named_argument_value(
     metadata: ComponentMetadata,
     kwargs: dict[str, ArgumentValue],
     constructor_name: str,
-) -> int:
+) -> ArgumentValue:
     """Return a named argument's written value or its metadata default.
 
     Parameters
@@ -258,11 +258,11 @@ def _named_argument_value(
 
     Returns
     -------
-    int
+    bool, int, float, str, None, or tuple[int or None, ...]
         Written value, declared default, or linked default.
     """
     if constructor_name in kwargs:
-        return cast(int, kwargs[constructor_name])
+        return kwargs[constructor_name]
 
     # Omitted values stay out of constructor kwargs so PyTorch applies its own
     # defaults. Shape arithmetic still resolves the matching metadata defaults.
@@ -279,7 +279,83 @@ def _named_argument_value(
             kwargs,
             cast(str, argument_metadata["default_from"]),
         )
-    return cast(int, argument_metadata["default"])
+    return cast(ArgumentValue, argument_metadata["default"])
+
+
+def _broadcast_spatial_value(
+    value: ArgumentValue,
+    metadata: ComponentMetadata,
+    argument_name: str,
+    spatial_rank: int,
+) -> tuple[int | None, ...]:
+    """Broadcast a scalar spatial value or validate a per-dimension tuple.
+
+    Parameters
+    ----------
+    value : bool, int, float, str, None, or tuple[int or None, ...]
+        Resolved scalar or per-dimension constructor value.
+    metadata : dict
+        Effective metadata for the component, used in the error message.
+    argument_name : str
+        Backend constructor keyword identifying the value.
+    spatial_rank : int
+        Number of spatial dimensions entering the component.
+
+    Returns
+    -------
+    tuple[int or None, ...]
+        One resolved value per spatial dimension.
+
+    Raises
+    ------
+    ArgumentError
+        If a per-dimension value count differs from the spatial rank.
+    """
+    if isinstance(value, tuple):
+        if len(value) != spatial_rank:
+            raise ArgumentError(
+                f"Per-dimension value for '{metadata['name']}' argument "
+                f"'{argument_name}' has {len(value)} values; spatial rank is "
+                f"{spatial_rank}."
+            )
+        return value
+    return (cast(int | None, value),) * spatial_rank
+
+
+def _spatial_argument_values(
+    metadata: ComponentMetadata,
+    kwargs: dict[str, ArgumentValue],
+    constructor_name: str,
+    spatial_rank: int,
+) -> tuple[int, ...]:
+    """Resolve one numeric spatial argument to a value for every dimension.
+
+    Parameters
+    ----------
+    metadata : dict
+        Effective metadata carrying written-value defaults.
+    kwargs : dict
+        Named constructor arguments written in the architecture string.
+    constructor_name : str
+        Backend constructor keyword to resolve.
+    spatial_rank : int
+        Number of spatial dimensions entering the component.
+
+    Returns
+    -------
+    tuple[int, ...]
+        Integer value for every spatial dimension.
+
+    Raises
+    ------
+    ArgumentError
+        If a per-dimension value count differs from the spatial rank.
+    """
+    value = _named_argument_value(metadata, kwargs, constructor_name)
+    return cast(
+        tuple[int, ...],
+        _broadcast_spatial_value(value, metadata, constructor_name, spatial_rank),
+    )
 
 
 def _spatial_shape(
@@ -308,20 +384,84 @@ def _spatial_shape(
     ArgumentError
         If any computed spatial dimension falls below 1.
     """
-    kernel_size = _named_argument_value(metadata, kwargs, "kernel_size")
-    stride = _named_argument_value(metadata, kwargs, "stride")
-    padding = _named_argument_value(metadata, kwargs, "padding")
+    spatial_rank = len(shape) - 1
+    # Scalar geometry values apply to every axis after the leading channel
+    # dimension; per-dimension values were already validated against the
+    # spatial rank, so from here each axis has exactly one value of each kind.
+    kernel_sizes = _spatial_argument_values(
+        metadata, kwargs, "kernel_size", spatial_rank
+    )
+    strides = _spatial_argument_values(metadata, kwargs, "stride", spatial_rank)
+    # Not every sliding-window component declares dilation (average pooling has
+    # none in the backend), so resolve it only where the metadata defines it.
+    has_dilation = any(
+        argument_metadata["key"] == "dilation"
+        for argument_metadata in metadata["arg"]["named"].values()
+    )
+    dilations = (
+        _spatial_argument_values(metadata, kwargs, "dilation", spatial_rank)
+        if has_dilation
+        else (1,) * spatial_rank
+    )
+    padding_value = _named_argument_value(metadata, kwargs, "padding")
+    if isinstance(padding_value, str):
+        # String paddings are whole-argument strategies, not amounts: "same"
+        # means the backend derives padding so output equals input (only
+        # defined for stride 1), and "valid" means no padding at all.
+        if padding_value == "same":
+            if any(stride != 1 for stride in strides):
+                raise ArgumentError(
+                    f"Component '{metadata['name']}' padding='same' requires "
+                    f"stride 1 in every spatial dimension; received {strides}."
+                )
+            return shape[1:]
+        paddings = (0,) * spatial_rank
+    else:
+        paddings = cast(
+            tuple[int, ...],
+            _broadcast_spatial_value(
+                padding_value,
+                metadata,
+                "padding",
+                spatial_rank,
+            ),
+        )
+    ceil_mode = cast(bool, kwargs.get("ceil_mode", False))
     spatial_dimensions = []
-    # NNBOLT accepts scalar spatial arguments, so the same arithmetic applies to
-    # every axis after the leading channel dimension. Integer division supplies
-    # PyTorch's floor behavior for these dilation-free components.
-    for dimension, size in enumerate(shape[1:], start=1):
-        output_size = (size + 2 * padding - kernel_size) // stride + 1
+    for dimension, (size, kernel_size, stride, padding, dilation) in enumerate(
+        zip(
+            shape[1:],
+            kernel_sizes,
+            strides,
+            paddings,
+            dilations,
+            strict=True,
+        ),
+        start=1,
+    ):
+        # A dilated kernel spans dilation * (kernel_size - 1) + 1 input
+        # positions, so the numerator counts the window start positions on the
+        # padded axis. Dividing by stride keeps every stride-th start.
+        numerator = size + 2 * padding - dilation * (kernel_size - 1) - 1
+        if ceil_mode:
+            # -(-n // s) is ceiling division in integers. The backend then
+            # drops a final window that would start entirely inside the right
+            # padding — without this adjustment the count is one too high at
+            # exact boundaries (see the grammar's ceil-mode example).
+            output_size = -(-numerator // stride) + 1
+            if (output_size - 1) * stride >= size + padding:
+                output_size -= 1
+        else:
+            # Floor division matches the backend for all floor-mode components.
+            output_size = numerator // stride + 1
         if output_size < 1:
+            dilation_detail = f", dilation={dilation}" if dilation != 1 else ""
+            ceil_mode_detail = ", ceil_mode=True" if ceil_mode else ""
             raise ArgumentError(
                 f"Component '{metadata['name']}' collapses spatial dimension "
                 f"{dimension}: input={size}, kernel_size={kernel_size}, "
-                f"stride={stride}, padding={padding} gives output={output_size}."
+                f"stride={stride}, padding={padding}{dilation_detail}"
+                f"{ceil_mode_detail} gives output={output_size}."
             )
         spatial_dimensions.append(output_size)
     return tuple(spatial_dimensions)
@@ -463,19 +603,14 @@ def _resolve_adaptive_pool(
     )
     output_size = args[0]
     spatial_rank = len(shape) - 1
-    if isinstance(output_size, tuple):
-        if len(output_size) != spatial_rank:
-            raise ArgumentError(
-                f"Per-dimension value for '{metadata['name']}' has "
-                f"{len(output_size)} values; spatial rank is {spatial_rank}."
-            )
-        output_sizes = output_size
-    elif output_size is None:
-        output_sizes = (None,) * spatial_rank
+    output_sizes = _broadcast_spatial_value(
+        output_size,
+        metadata,
+        "output_size",
+        spatial_rank,
+    )
+    if output_size is None:
         args = (output_sizes, *args[1:])
-    else:
-        scalar_output_size = cast(int, output_size)
-        output_sizes = (scalar_output_size,) * spatial_rank
 
     spatial_shape = tuple(
         current_size if target_size is None else target_size
@@ -619,6 +754,47 @@ def _resolved_names(metadata: ComponentMetadata, rank: int) -> tuple[str, str]:
     return torch_name, torch_name
 
 
+def _validate_argument_ranks(
+    metadata: ComponentMetadata,
+    kwargs: dict[str, ArgumentValue],
+    rank: int,
+    display_name: str,
+) -> None:
+    """Require written named arguments to support the resolved family rank.
+
+    Parameters
+    ----------
+    metadata : dict
+        Effective metadata carrying named-argument rank availability.
+    kwargs : dict
+        Named constructor arguments written in the architecture string.
+    rank : int
+        Rank of the running shape entering the component.
+    display_name : str
+        Resolved backend family name used in the error message.
+
+    Raises
+    ------
+    ArgumentError
+        If a written argument does not support the resolved family rank.
+    """
+    for notation_name, argument_metadata in (
+        metadata.get("arg", {}).get("named", {}).items()
+    ):
+        supported_ranks = argument_metadata.get("supported_ranks")
+        backend_name = argument_metadata["key"]
+        if (
+            supported_ranks is not None
+            and backend_name in kwargs
+            and rank not in supported_ranks
+        ):
+            raise ArgumentError(
+                f"Argument '{notation_name}' for '{display_name}' does not "
+                f"support rank {rank}; supported ranks are "
+                f"{list(supported_ranks)}."
+            )
+
+
 def _normalize_input_shape(input_dimensions: int | Shape) -> Shape:
     """Normalize a scalar width or shaped input to a sample-shape tuple.
 
@@ -719,6 +895,12 @@ def resolve_components(
         torch_name, display_name = _resolved_names(
             metadata,
             len(component_input_shape),
+        )
+        _validate_argument_ranks(
+            metadata,
+            kwargs,
+            len(component_input_shape),
+            display_name,
         )
         yield ResolvedComponent(
             metadata=metadata,

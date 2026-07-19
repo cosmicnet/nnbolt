@@ -60,6 +60,85 @@ def _volumetric_model() -> nn.Sequential:
     )
 
 
+def _rectangular_convolution_model() -> nn.Sequential:
+    """Build the hand-written rectangular-convolution reference.
+
+    Returns
+    -------
+    nn.Sequential
+        Reference model using tuple-valued convolution geometry.
+    """
+    return nn.Sequential(
+        nn.Conv2d(3, 4, kernel_size=(3, 5), padding=(1, 2)),
+    )
+
+
+def _convolution_bias_pair_model() -> nn.Sequential:
+    """Build the hand-written convolution-bias reference.
+
+    Returns
+    -------
+    nn.Sequential
+        Reference model containing biased and unbiased convolutions.
+    """
+    return nn.Sequential(
+        nn.Conv2d(3, 4, kernel_size=1, bias=True),
+        nn.Conv2d(4, 5, kernel_size=1, bias=False),
+    )
+
+
+def _reflect_convolution_model() -> nn.Sequential:
+    """Build the hand-written reflect-padded convolution reference.
+
+    Returns
+    -------
+    nn.Sequential
+        Reference model using reflect padding.
+    """
+    return nn.Sequential(
+        nn.Conv2d(3, 4, kernel_size=3, padding=1, padding_mode="reflect"),
+    )
+
+
+def _max_pool_options_model() -> nn.Sequential:
+    """Build the hand-written max-pooling options reference.
+
+    Returns
+    -------
+    nn.Sequential
+        Reference model using dilation, ceil mode, and tuple geometry.
+    """
+    return nn.Sequential(
+        nn.MaxPool2d(
+            kernel_size=(3, 2),
+            stride=(2, 2),
+            padding=(1, 0),
+            dilation=(2, 1),
+            ceil_mode=True,
+        ),
+    )
+
+
+def _average_pool_options_model() -> nn.Sequential:
+    """Build the hand-written average-pooling options reference.
+
+    Returns
+    -------
+    nn.Sequential
+        Reference model using every average-pooling option.
+    """
+    return nn.Sequential(
+        nn.AvgPool2d(
+            kernel_size=(2, 3),
+            stride=(2, 2),
+            padding=(0, 1),
+            ceil_mode=True,
+            count_include_pad=False,
+            divisor_override=3,
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     (
         "nnstring",
@@ -96,6 +175,46 @@ def _volumetric_model() -> nn.Sequential:
             _volumetric_model,
             (2, 8, 8, 8),
             (2, 3),
+        ),
+        (
+            "C[4,k=3:5,p=1:2]",
+            (3, 8, 10),
+            2,
+            _rectangular_convolution_model,
+            (3, 8, 10),
+            (2, 4, 8, 10),
+        ),
+        (
+            "C[4,k=1,b=T]C[5,k=1,b=F]",
+            (3, 8, 10),
+            2,
+            _convolution_bias_pair_model,
+            (3, 8, 10),
+            (2, 5, 8, 10),
+        ),
+        (
+            "C[4,k=3,p=1,m=r]",
+            (3, 8, 10),
+            2,
+            _reflect_convolution_model,
+            (3, 8, 10),
+            (2, 4, 8, 10),
+        ),
+        (
+            "Pm[k=3:2,s=2:2,p=1:0,d=2:1,c=T]",
+            (3, 9, 10),
+            2,
+            _max_pool_options_model,
+            (3, 9, 10),
+            (2, 3, 4, 5),
+        ),
+        (
+            "Pa[k=2:3,s=2:2,p=0:1,c=T,u=F,v=3]",
+            (3, 5, 8),
+            2,
+            _average_pool_options_model,
+            (3, 5, 8),
+            (2, 3, 3, 5),
         ),
     ],
 )

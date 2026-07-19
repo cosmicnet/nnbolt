@@ -364,6 +364,16 @@ def test_params_round_trip_preserves_symbolic_values(
     assert to_params(bolt_from_params(params)) == params
 
 
+def test_params_round_trip_preserves_complete_spatial_arguments() -> None:
+    params: dict[str, str | None] = {
+        "C1": "8,k=3:5,s=1:1,p=1:2,d=2:1,g=1,b=F,m=r",
+        "P1": "a,k=2:3,s=1:2,p=0:1,c=T,u=F,v=3",
+        "L2": "o",
+    }
+
+    assert to_params(bolt_from_params(params)) == params
+
+
 def test_image_classifier_string_round_trips_exactly() -> None:
     params = cast(dict[str, str | None], to_params(IMAGE_CLASSIFIER))
 

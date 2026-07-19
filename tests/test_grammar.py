@@ -98,9 +98,9 @@ NAMED_ARGUMENT_KEYS = {
     "Alm": ("d",),
     "D": ("p", "i"),
     "Ds": ("p", "i"),
-    "C": ("k", "s", "p", "g"),
-    "Pm": ("k", "s", "p"),
-    "Pa": ("k", "s", "p"),
+    "C": ("k", "s", "p", "d", "g", "b", "m"),
+    "Pm": ("k", "s", "p", "d", "c"),
+    "Pa": ("k", "s", "p", "c", "u", "v"),
     "Pq": (),
     "F": (),
 }
@@ -131,6 +131,8 @@ DOCUMENTED_EXAMPLES: tuple[ArchitectureCase, ...] = (
     ("C[8,k=3,p=1]BArePq[2]FL[o]", (2, 8, 8, 8), 3),
     ("C[c*2,k=3]Pq[s1/2:n]FL[o]", (3, 16, 20), 2),
     ("Pq[4:2]", (3, 16, 20), 2),
+    ("C[4,k=3:5]", (3, 8, 10), 2),
+    ("C[4,k=3,p=s]", (3, 8, 10), 2),
 )
 
 settings.register_profile(
@@ -155,6 +157,66 @@ def _metadata_named_keys(component_code: str) -> tuple[str, ...]:
     return tuple(metadata.get("arg", {}).get("named", {}))
 
 
+def _geometry_value(values: list[int], is_per_dimension: bool) -> str:
+    """Render scalar or per-dimension geometry for an architecture string.
+
+    Parameters
+    ----------
+    values : list[int]
+        One generated value per spatial dimension.
+    is_per_dimension : bool
+        Whether to retain each dimension instead of using the shared value.
+
+    Returns
+    -------
+    str
+        Scalar or colon-separated geometry text.
+    """
+    if is_per_dimension:
+        return ":".join(map(str, values))
+    return str(values[0])
+
+
+def _sliding_output_size(
+    size: int,
+    kernel_size: int,
+    stride: int,
+    padding: int,
+    dilation: int,
+    *,
+    has_ceil_mode: bool,
+) -> int:
+    """Calculate one sliding-window output size with PyTorch semantics.
+
+    Parameters
+    ----------
+    size : int
+        Entering spatial size.
+    kernel_size : int
+        Window size.
+    stride : int
+        Distance between window starts.
+    padding : int
+        Symmetric implicit padding.
+    dilation : int
+        Spacing between window elements.
+    has_ceil_mode : bool
+        Whether to use ceiling division and the final-window adjustment.
+
+    Returns
+    -------
+    int
+        Propagated spatial size.
+    """
+    numerator = size + 2 * padding - dilation * (kernel_size - 1) - 1
+    if not has_ceil_mode:
+        return numerator // stride + 1
+    output_size = -(-numerator // stride) + 1
+    if (output_size - 1) * stride >= size + padding:
+        output_size -= 1
+    return output_size
+
+
 def _linear_modifiers(draw: st.DrawFn) -> str:
     parts: list[str] = []
     if draw(st.booleans()):
@@ -171,6 +233,9 @@ def _conv_modifiers(
     spatial_shape: list[int],
     input_spatial_shape: tuple[int, ...],
 ) -> tuple[str, list[int]]:
+    # Extends one conv block with optional norm/activation/pool/dropout text,
+    # mirroring the engine's shape propagation so the caller always knows the
+    # running spatial shape for whatever it emits next.
     parts: list[str] = []
     if draw(st.booleans()):
         parts.append(draw(st.sampled_from(("B", "B[e=0.001]", "B[a=F]"))))
@@ -179,24 +244,80 @@ def _conv_modifiers(
 
     pool_kind = draw(st.sampled_from(("none", "m", "a", "q")))
     if pool_kind in {"m", "a"}:
-        kernel_size = draw(
-            st.integers(min_value=1, max_value=min(4, min(spatial_shape)))
-        )
-        uses_default_stride = draw(st.booleans())
-        stride = (
-            kernel_size
-            if uses_default_stride
-            else draw(st.integers(min_value=1, max_value=3))
-        )
-        padding = draw(st.integers(min_value=0, max_value=min(1, kernel_size // 2)))
-        arguments = [f"k={kernel_size}"]
-        if not uses_default_stride:
-            arguments.append(f"s={stride}")
-        if padding:
-            arguments.append(f"p={padding}")
+        is_per_dimension = len(spatial_shape) > 1 and draw(st.booleans())
+        if pool_kind == "m":
+            if is_per_dimension:
+                dilations = draw(
+                    st.lists(
+                        st.integers(min_value=1, max_value=2),
+                        min_size=len(spatial_shape),
+                        max_size=len(spatial_shape),
+                    )
+                )
+            else:
+                dilation = draw(st.integers(min_value=1, max_value=2))
+                dilations = [dilation] * len(spatial_shape)
+        else:
+            dilations = [1] * len(spatial_shape)
+
+        # Cap each kernel by the dilated extent that still fits its axis, so
+        # every drawn window is valid by construction.
+        kernel_sizes = [
+            draw(
+                st.integers(
+                    min_value=1,
+                    max_value=min(4, (size - 1) // dilation + 1),
+                )
+            )
+            for size, dilation in zip(spatial_shape, dilations, strict=True)
+        ]
+        if not is_per_dimension:
+            # A scalar value must fit every axis at once, so share the minimum.
+            shared_kernel = min(kernel_sizes)
+            kernel_sizes = [shared_kernel] * len(spatial_shape)
+        if is_per_dimension:
+            strides = draw(
+                st.lists(
+                    st.integers(min_value=1, max_value=3),
+                    min_size=len(spatial_shape),
+                    max_size=len(spatial_shape),
+                )
+            )
+        else:
+            stride = draw(st.integers(min_value=1, max_value=3))
+            strides = [stride] * len(spatial_shape)
+        # Zero padding keeps the window-collapse error unreachable here; the
+        # conv strategy is the one that exercises padded arithmetic.
+        paddings = [0] * len(spatial_shape)
+        has_ceil_mode = draw(st.booleans())
+        arguments = [f"k={_geometry_value(kernel_sizes, is_per_dimension)}"]
+        arguments.append(f"s={_geometry_value(strides, is_per_dimension)}")
+        arguments.append(f"p={_geometry_value(paddings, is_per_dimension)}")
+        if pool_kind == "m":
+            arguments.append(f"d={_geometry_value(dilations, is_per_dimension)}")
+        arguments.append(f"c={'T' if has_ceil_mode else 'F'}")
+        if pool_kind == "a":
+            arguments.append(f"u={'T' if draw(st.booleans()) else 'F'}")
+            if len(spatial_shape) >= 2 and draw(st.booleans()):
+                arguments.append(f"v={draw(st.integers(min_value=1, max_value=4))}")
         parts.append(f"P{pool_kind}[{','.join(arguments)}]")
         spatial_shape = [
-            (size + 2 * padding - kernel_size) // stride + 1 for size in spatial_shape
+            _sliding_output_size(
+                size,
+                kernel_size,
+                stride,
+                padding,
+                dilation,
+                has_ceil_mode=has_ceil_mode,
+            )
+            for size, kernel_size, stride, padding, dilation in zip(
+                spatial_shape,
+                kernel_sizes,
+                strides,
+                paddings,
+                dilations,
+                strict=True,
+            )
         ]
     elif pool_kind == "q":
         if draw(st.booleans()):
@@ -204,6 +325,9 @@ def _conv_modifiers(
             parts.append(f"Pq[{output_size}]")
             spatial_shape = [output_size] * len(spatial_shape)
         else:
+            # Draw each target as a (written text, resolved size) pair: s{i}
+            # resolves against the original input while n keeps the current
+            # running dim, so the pair keeps shape tracking truthful.
             targets: list[str] = []
             resolved_targets: list[int] = []
             for dimension, (input_size, current_size) in enumerate(
@@ -261,6 +385,9 @@ def _linear_architectures(draw: st.DrawFn) -> ArchitectureCase:
 
 @st.composite
 def _conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
+    # Co-generates an architecture string with a compatible input shape: every
+    # draw bound honors a constraint the engine enforces at build time, so
+    # generated cases are valid by construction.
     spatial_rank = draw(st.integers(min_value=1, max_value=3))
     input_channels = draw(st.integers(min_value=1, max_value=4))
     spatial_shape = draw(
@@ -277,10 +404,74 @@ def _conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
     parts: list[str] = []
 
     for _ in range(conv_count):
-        padding = draw(st.integers(min_value=0, max_value=2))
-        maximum_kernel = min(5, min(size + 2 * padding for size in spatial_shape))
-        kernel_size = draw(st.integers(min_value=1, max_value=maximum_kernel))
-        stride = draw(st.integers(min_value=1, max_value=3))
+        is_per_dimension = spatial_rank > 1 and draw(st.booleans())
+        padding_kind = draw(st.sampled_from(("numeric", "valid", "same")))
+        if is_per_dimension:
+            dilations = draw(
+                st.lists(
+                    st.integers(min_value=1, max_value=2),
+                    min_size=spatial_rank,
+                    max_size=spatial_rank,
+                )
+            )
+        else:
+            dilation = draw(st.integers(min_value=1, max_value=2))
+            dilations = [dilation] * spatial_rank
+        if padding_kind == "numeric":
+            # Numeric padding stays below the axis size so reflect mode
+            # remains legal; mode codes are only drawn for numeric padding.
+            if is_per_dimension:
+                paddings = [
+                    draw(st.integers(min_value=0, max_value=min(2, size - 1)))
+                    for size in spatial_shape
+                ]
+            else:
+                padding = draw(
+                    st.integers(
+                        min_value=0,
+                        max_value=min(2, min(spatial_shape) - 1),
+                    )
+                )
+                paddings = [padding] * spatial_rank
+        else:
+            paddings = [0] * spatial_rank
+        # Cap each kernel by the dilated extent that fits the padded axis; a
+        # scalar value shares the minimum so one number fits every axis.
+        kernel_sizes = [
+            draw(
+                st.integers(
+                    min_value=1,
+                    max_value=min(
+                        5,
+                        (size + 2 * padding - 1) // dilation + 1,
+                    ),
+                )
+            )
+            for size, padding, dilation in zip(
+                spatial_shape,
+                paddings,
+                dilations,
+                strict=True,
+            )
+        ]
+        if not is_per_dimension:
+            shared_kernel = min(kernel_sizes)
+            kernel_sizes = [shared_kernel] * spatial_rank
+        if padding_kind == "same":
+            # Same padding is only defined for stride 1.
+            strides = [1] * spatial_rank
+        elif is_per_dimension:
+            strides = draw(
+                st.lists(
+                    st.integers(min_value=1, max_value=3),
+                    min_size=spatial_rank,
+                    max_size=spatial_rank,
+                )
+            )
+        else:
+            stride = draw(st.integers(min_value=1, max_value=3))
+            strides = [stride] * spatial_rank
+        # Channel values exercise the input symbols alongside literals.
         explicit_channels = str(draw(st.integers(min_value=1, max_value=8)))
         output_channels = draw(
             st.sampled_from(
@@ -293,15 +484,42 @@ def _conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
                 )
             )
         )
-        arguments = [output_channels, f"k={kernel_size}"]
-        if stride != 1:
-            arguments.append(f"s={stride}")
-        if padding:
-            arguments.append(f"p={padding}")
-        parts.append(f"C[{','.join(arguments)}]")
-        spatial_shape = [
-            (size + 2 * padding - kernel_size) // stride + 1 for size in spatial_shape
+        arguments = [
+            output_channels,
+            f"k={_geometry_value(kernel_sizes, is_per_dimension)}",
+            f"s={_geometry_value(strides, is_per_dimension)}",
         ]
+        if padding_kind == "numeric":
+            arguments.append(f"p={_geometry_value(paddings, is_per_dimension)}")
+        elif padding_kind == "valid":
+            arguments.append("p=v")
+        else:
+            arguments.append("p=s")
+        arguments.append(f"d={_geometry_value(dilations, is_per_dimension)}")
+        arguments.append(f"b={'T' if draw(st.booleans()) else 'F'}")
+        if padding_kind == "numeric":
+            arguments.append(f"m={draw(st.sampled_from(('z', 'r', 'e', 'c')))}")
+        parts.append(f"C[{','.join(arguments)}]")
+        # Mirror the engine's propagation; same padding is an identity.
+        if padding_kind != "same":
+            spatial_shape = [
+                _sliding_output_size(
+                    size,
+                    kernel_size,
+                    stride,
+                    padding,
+                    dilation,
+                    has_ceil_mode=False,
+                )
+                for size, kernel_size, stride, padding, dilation in zip(
+                    spatial_shape,
+                    kernel_sizes,
+                    strides,
+                    paddings,
+                    dilations,
+                    strict=True,
+                )
+            ]
         modifiers, spatial_shape = _conv_modifiers(
             draw,
             spatial_shape,
@@ -359,6 +577,8 @@ def _canonical_params(draw: st.DrawFn) -> dict[str, str | None]:
                     "8,k=2,s=2",
                     "c*2,k=3,p=1",
                     "o,k=1",
+                    "6,k=3:5,p=1:2,d=2:1,b=F,m=r",
+                    "8,k=3,p=s",
                 )
             )
         )
@@ -368,7 +588,16 @@ def _canonical_params(draw: st.DrawFn) -> dict[str, str | None]:
             params[f"A{block_index}"] = draw(st.sampled_from(("re", "ta", "lr[n=0.2]")))
         if draw(st.booleans()):
             params[f"P{block_index}"] = draw(
-                st.sampled_from(("m,k=2", "a,k=2,s=1", "q,1", "q,s1/2:n"))
+                st.sampled_from(
+                    (
+                        "m,k=2",
+                        "m,k=3:2,s=2:1,p=1:0,d=2:1,c=T",
+                        "a,k=2,s=1",
+                        "a,k=2:3,c=T,u=F,v=3",
+                        "q,1",
+                        "q,s1/2:n",
+                    )
+                )
             )
         if draw(st.booleans()):
             params[f"D{block_index}"] = draw(st.sampled_from(("p=0.2", "s,p=0.2")))
@@ -414,6 +643,27 @@ def test_metadata_declares_each_argument_value_class() -> None:
             value_classes.add(named_metadata["value_class"])
 
     assert value_classes == {"geometry", "option", "size"}
+
+
+def test_metadata_declares_complete_spatial_argument_constraints() -> None:
+    convolution_arguments = bolt_meta["C"]["arg"]["named"]
+    max_pool_arguments = bolt_meta["P"]["enum"]["m"]["arg"]["named"]
+    average_pool_arguments = bolt_meta["P"]["enum"]["a"]["arg"]["named"]
+
+    assert all(
+        convolution_arguments[key]["per_dimension"] for key in ("k", "s", "p", "d")
+    )
+    assert all(max_pool_arguments[key]["per_dimension"] for key in ("k", "s", "p", "d"))
+    assert all(average_pool_arguments[key]["per_dimension"] for key in ("k", "s", "p"))
+    assert convolution_arguments["p"]["map"] == {"s": "same", "v": "valid"}
+    assert convolution_arguments["p"]["map_per_dimension"] is False
+    assert convolution_arguments["m"]["map"] == {
+        "z": "zeros",
+        "r": "reflect",
+        "e": "replicate",
+        "c": "circular",
+    }
+    assert average_pool_arguments["v"]["supported_ranks"] == (3, 4)
 
 
 def test_empty_component_stream_parses_and_builds() -> None:
@@ -497,7 +747,12 @@ def test_builds_every_grammar_example(
         ("Pq[1:2:3:4]", (3, 8, 9, 10), ArgumentError),
         ("C[4,k=c*2]", (3, 8), ArgumentError),
         ("C[4,k=3]", (3, 2), ArgumentError),
-        ("C[4,k=3,p=0]", (3, 8), ArgumentError),
+        ("C[4,k=3:3:3]", (3, 8, 9), ArgumentError),
+        ("C[4,k=3,p=s,s=2]", (3, 8), ArgumentError),
+        ("C[4,k=3,p=s:1]", (3, 8, 9), ArgumentError),
+        ("C[4,k=3,p=x]", (3, 8), ArgumentError),
+        ("C[4,k=3,m=x]", (3, 8), ArgumentError),
+        ("Pa[k=2,v=2]", (3, 8), ArgumentError),
     ],
 )
 def test_documented_invalid_strings_raise_exact_exception_type(

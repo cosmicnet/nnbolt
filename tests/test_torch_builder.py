@@ -59,6 +59,13 @@ def test_builds_activation_named_arguments(
     assert getattr(build(nnstring, 8, 2)[0], attribute) == expected
 
 
+def test_leaky_relu_accepts_slope_above_one() -> None:
+    layer = build("Alr[n=2.5]", 8, 2)[0]
+
+    assert isinstance(layer, nn.LeakyReLU)
+    assert layer.negative_slope == 2.5
+
+
 @pytest.mark.parametrize(
     ("nnstring", "attributes"),
     [
@@ -366,6 +373,95 @@ def test_convolution_uses_declared_defaults() -> None:
     assert layer.groups == 1
 
 
+def test_convolution_new_arguments_land_on_backend_module() -> None:
+    layer = build(
+        "C[6,k=3:5,s=2:1,p=1:2,d=2:1,g=2,b=F,m=e]",
+        (4, 20, 20),
+        2,
+    )[0]
+
+    assert isinstance(layer, nn.Conv2d)
+    assert layer.kernel_size == (3, 5)
+    assert layer.stride == (2, 1)
+    assert layer.padding == (1, 2)
+    assert layer.dilation == (2, 1)
+    assert layer.groups == 2
+    assert layer.bias is None
+    assert layer.padding_mode == "replicate"
+
+
+@pytest.mark.parametrize(
+    ("code", "padding_mode"),
+    [("z", "zeros"), ("r", "reflect"), ("e", "replicate"), ("c", "circular")],
+)
+def test_convolution_padding_mode_codes_land_on_backend_module(
+    code: str,
+    padding_mode: str,
+) -> None:
+    layer = build(f"C[4,k=3,p=1,m={code}]", (3, 8, 8), 2)[0]
+
+    assert isinstance(layer, nn.Conv2d)
+    assert layer.padding_mode == padding_mode
+
+
+@pytest.mark.parametrize(
+    ("padding", "expected"),
+    [("0", (0, 0)), ("s", "same"), ("v", "valid")],
+)
+def test_convolution_padding_values_land_on_backend_module(
+    padding: str,
+    expected: tuple[int, int] | str,
+) -> None:
+    layer = build(f"C[4,k=3,p={padding}]", (3, 8, 8), 2)[0]
+
+    assert isinstance(layer, nn.Conv2d)
+    assert layer.padding == expected
+
+
+def test_max_pool_new_arguments_land_on_backend_module() -> None:
+    layer = build(
+        "Pm[k=3:2,s=2:1,p=1:0,d=2:1,c=T]",
+        (3, 12, 14),
+        2,
+    )[0]
+
+    assert isinstance(layer, nn.MaxPool2d)
+    assert layer.kernel_size == (3, 2)
+    assert layer.stride == (2, 1)
+    assert layer.padding == (1, 0)
+    assert layer.dilation == (2, 1)
+    assert layer.ceil_mode is True
+
+
+@pytest.mark.parametrize(
+    ("shape", "layer_type"),
+    [
+        ((3, 8, 8), nn.AvgPool2d),
+        ((3, 8, 8, 8), nn.AvgPool3d),
+    ],
+)
+def test_average_pool_divisor_override_lands_on_supported_families(
+    shape: tuple[int, ...],
+    layer_type: type[nn.Module],
+) -> None:
+    layer = build("Pa[k=2,c=T,u=F,v=3]", shape, 2)[0]
+
+    assert isinstance(layer, layer_type)
+    assert layer.ceil_mode is True
+    assert layer.count_include_pad is False
+    assert layer.divisor_override == 3
+
+
+def test_average_pool_divisor_override_rejects_avg_pool_1d() -> None:
+    message = (
+        "Argument 'v' for 'AvgPool1d' does not support rank 2; "
+        "supported ranks are [3, 4]"
+    )
+
+    with pytest.raises(ArgumentError, match=re.escape(message)):
+        build("Pa[k=2,v=3]", (3, 8), 2)
+
+
 @pytest.mark.parametrize(
     ("nnstring", "expected_stride"),
     [("Pm[k=3]", 3), ("Pa[k=3]", (3,))],
@@ -410,10 +506,30 @@ def test_d_symbol_builds_after_flattening_shaped_input() -> None:
     assert layer.out_features == 48
 
 
-@pytest.mark.parametrize("key", ["k", "s", "p", "g"])
+@pytest.mark.parametrize("key", ["k", "s", "p", "d", "g"])
 def test_convolution_geometry_rejects_expressions(key: str) -> None:
     with pytest.raises(ArgumentError, match=rf"Invalid named argument '{key}=c\*2'"):
         build(f"C[4,k=3,{key}=c*2]", (4, 12), 2)
+
+
+@pytest.mark.parametrize(
+    ("nnstring", "argument"),
+    [
+        ("C[4,k=3,p=s:1]", "p=s:1"),
+        ("C[4,k=3,p=1:v]", "p=1:v"),
+        ("C[4,k=3,p=x]", "p=x"),
+        ("C[4,k=3,m=x]", "m=x"),
+    ],
+)
+def test_convolution_padding_codes_reject_invalid_forms(
+    nnstring: str,
+    argument: str,
+) -> None:
+    with pytest.raises(
+        ArgumentError,
+        match=rf"Invalid named argument '{re.escape(argument)}'",
+    ):
+        build(nnstring, (3, 8, 8), 2)
 
 
 def test_describe_uses_rank_resolved_family_names() -> None:
