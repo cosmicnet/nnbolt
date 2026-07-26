@@ -56,6 +56,18 @@ def build(nnstring: str, d: int | tuple[int, ...], o: int) -> nn.Sequential:
             if min_torch is not None:
                 message += f" It requires PyTorch {min_torch} or later."
             raise BuildError(message) from error
-        seq_list.append(layer_type(*component.args, **component.kwargs))
+        try:
+            layer = layer_type(*component.args, **component.kwargs)
+        except TypeError as error:
+            # Metadata is verified against current torch signatures, so an
+            # unknown-keyword TypeError means the installed backend predates
+            # the argument. Other TypeErrors are genuine bugs; re-raise them.
+            if "unexpected keyword" not in str(error):
+                raise
+            raise BuildError(
+                f"Layer '{torch_name}' rejected an argument ({error}); this "
+                "argument requires a newer torch than installed."
+            ) from error
+        seq_list.append(layer)
     model = nn.Sequential(*seq_list)
     return model

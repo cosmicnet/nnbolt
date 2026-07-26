@@ -5,7 +5,7 @@ bolt_meta
 
 Notes
 -----
-The twenty-four activation codes are permanent notation; renaming any code is a
+Activation codes are permanent notation; renaming or removing any code is a
 breaking language change. Codes generally use the first letter for the modifier
 (``h`` hard, ``l`` log or leaky, ``s`` soft, ``t`` tanh, and ``r`` ReLU-family)
 and the second for the base function (``r`` relu, ``s`` shrink, ``g`` sigmoid,
@@ -15,9 +15,8 @@ the pairs ``sw``/``hw`` (SiLU-as-Swish/Hardswish), ``hg``/``lg``
 ``sm``/``lm`` (Softmax/LogSoftmax). The irregular code ``rs`` uses ``s`` for
 "six", while ``l`` means leaky in ``lr`` and log in ``lg``/``lm``.
 
-GLU is deliberately excluded because it changes the running width and requires a
-dedicated shape rule. Threshold is excluded because it has two required arguments
-and is rarely used.
+Shape-changing activations declare dedicated rules alongside their constructor
+metadata.
 """
 
 bolt_meta: dict[str, dict] = {
@@ -27,7 +26,7 @@ bolt_meta: dict[str, dict] = {
         "arg": {
             "req": True,
             "fixed": [
-                {"value": r"\d+$", "value_class": "size"},
+                {"value": r"[1-9]\d*$", "value_class": "size"},
             ],
             "named": {
                 "b": {
@@ -42,6 +41,13 @@ bolt_meta: dict[str, dict] = {
     "B": {
         "name": "BatchNorm1d",
         "shape_rule": "size_from_shape",
+        "enum_required": False,
+        "enum": {
+            "s": {
+                "name": "SyncBatchNorm",
+                "torch": "SyncBatchNorm",
+            },
+        },
         "arg": {
             "req": False,
             "fixed": [],
@@ -375,6 +381,7 @@ bolt_meta: dict[str, dict] = {
             },
             "sm": {
                 "name": "Softmax",
+                "shape_rule": "dim_preserve",
                 "arg": {
                     "req": False,
                     "named": {
@@ -389,6 +396,7 @@ bolt_meta: dict[str, dict] = {
             },
             "lm": {
                 "name": "LogSoftmax",
+                "shape_rule": "dim_preserve",
                 "arg": {
                     "req": False,
                     "named": {
@@ -400,6 +408,67 @@ bolt_meta: dict[str, dict] = {
                     },
                 },
                 "torch": "LogSoftmax",
+            },
+            "gl": {
+                "name": "GLU",
+                "shape_rule": "glu",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "d": {
+                            "key": "dim",
+                            "value": r"-?\d+$",
+                            "value_class": "option",
+                            "default": -1,
+                        },
+                    },
+                },
+                "torch": "GLU",
+            },
+            "th": {
+                "name": "Threshold",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "t": {
+                            "key": "threshold",
+                            "value": r"-?\d+(\.\d*)?$",
+                            "value_class": "option",
+                            "required": True,
+                        },
+                        "v": {
+                            "key": "value",
+                            "value": r"-?\d+(\.\d*)?$",
+                            "value_class": "option",
+                            "required": True,
+                        },
+                        "i": {
+                            "key": "inplace",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                    },
+                },
+                "torch": "Threshold",
+            },
+            "smi": {
+                "name": "Softmin",
+                "shape_rule": "dim_preserve",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "d": {
+                            "key": "dim",
+                            "value": r"-?\d+$",
+                            "value_class": "option",
+                        },
+                    },
+                },
+                "torch": "Softmin",
+            },
+            "sx": {
+                "name": "Softmax2d",
+                "torch": {3: "Softmax2d"},
             },
         },
     },
@@ -416,6 +485,15 @@ bolt_meta: dict[str, dict] = {
                     3: "Dropout2d",
                     4: "Dropout3d",
                 },
+            },
+            "a": {
+                "name": "AlphaDropout",
+                "torch": "AlphaDropout",
+            },
+            "as": {
+                "name": "FeatureAlphaDropout",
+                "shape_rule": "spatial_preserve",
+                "torch": "FeatureAlphaDropout",
             },
         },
         "arg": {
@@ -512,6 +590,7 @@ bolt_meta: dict[str, dict] = {
         "enum": {
             "m": {
                 "name": "MaxPool",
+                "padding_half_kernel": True,
                 "arg": {
                     "req": False,
                     "named": {
@@ -559,6 +638,8 @@ bolt_meta: dict[str, dict] = {
             },
             "a": {
                 "name": "AvgPool",
+                "padding_half_kernel": True,
+                "input_covers_kernel_ranks": (4,),
                 "arg": {
                     "req": False,
                     "named": {
@@ -609,7 +690,7 @@ bolt_meta: dict[str, dict] = {
                     4: "AvgPool3d",
                 },
             },
-            "q": {
+            "qa": {
                 "name": "AdaptiveAvgPool",
                 "shape_rule": "adaptive_pool",
                 "arg": {
@@ -629,11 +710,627 @@ bolt_meta: dict[str, dict] = {
                     4: "AdaptiveAvgPool3d",
                 },
             },
+            "qm": {
+                "name": "AdaptiveMaxPool",
+                "shape_rule": "adaptive_pool",
+                "arg": {
+                    "req": True,
+                    "fixed": [
+                        {
+                            "value": r"[1-9]\d*$",
+                            "value_class": "size",
+                            "per_dimension": True,
+                            "map": {"n": None},
+                        },
+                    ],
+                },
+                "torch": {
+                    2: "AdaptiveMaxPool1d",
+                    3: "AdaptiveMaxPool2d",
+                    4: "AdaptiveMaxPool3d",
+                },
+            },
+            "p": {
+                "name": "LPPool",
+                "shape_rule": "pool",
+                "input_covers_kernel_ranks": (4,),
+                "arg": {
+                    "req": True,
+                    "fixed": [
+                        {
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                    ],
+                    "named": {
+                        "k": {
+                            "key": "kernel_size",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "required": True,
+                        },
+                        "s": {
+                            "key": "stride",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "default_from": "kernel_size",
+                        },
+                        "c": {
+                            "key": "ceil_mode",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                            "default": False,
+                        },
+                    },
+                },
+                "torch": {
+                    2: "LPPool1d",
+                    3: "LPPool2d",
+                    4: "LPPool3d",
+                },
+            },
+            "f": {
+                "name": "FractionalMaxPool",
+                "shape_rule": "fractional_pool",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "k": {
+                            "key": "kernel_size",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "required": True,
+                        },
+                        "t": {
+                            "key": "output_size",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "size",
+                            "per_dimension": True,
+                        },
+                        "r": {
+                            "key": "output_ratio",
+                            "value": r"0\.\d*[1-9]\d*$",
+                            "value_class": "option",
+                            "per_dimension": True,
+                        },
+                    },
+                },
+                "torch": {
+                    3: "FractionalMaxPool2d",
+                    4: "FractionalMaxPool3d",
+                },
+            },
         },
     },
     "F": {
         "name": "Flatten",
         "shape_rule": "flatten",
+        "enum_required": False,
+        "enum": {
+            "u": {
+                "name": "Unflatten",
+                "shape_rule": "unflatten",
+                "arg": {
+                    "req": True,
+                    "fixed": [
+                        {"value": r"-?\d+$", "value_class": "option"},
+                        {
+                            "value": r"[1-9]\d*$",
+                            "value_class": "size",
+                            "per_dimension": True,
+                            "max_values": None,
+                        },
+                    ],
+                },
+                "torch": "Unflatten",
+            },
+        },
+        "arg": {
+            "req": False,
+            "reject_empty": True,
+            "fixed": [
+                {
+                    "value": r"-?\d+$",
+                    "value_class": "option",
+                    "optional": True,
+                },
+                {
+                    "value": r"-?\d+$",
+                    "value_class": "option",
+                    "optional": True,
+                },
+            ],
+        },
         "torch": "Flatten",
     },
+    "T": {
+        "name": "ConvTranspose",
+        "shape_rule": "transposed_convolution",
+        "arg": {
+            "req": True,
+            "fixed": [{"value": r"[1-9]\d*$", "value_class": "size"}],
+            "named": {
+                "k": {
+                    "key": "kernel_size",
+                    "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
+                    "per_dimension": True,
+                    "required": True,
+                },
+                "s": {
+                    "key": "stride",
+                    "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
+                    "per_dimension": True,
+                    "default": 1,
+                },
+                "p": {
+                    "key": "padding",
+                    "value": r"\d+$",
+                    "value_class": "geometry",
+                    "per_dimension": True,
+                    "default": 0,
+                },
+                "u": {
+                    "key": "output_padding",
+                    "value": r"\d+$",
+                    "value_class": "geometry",
+                    "per_dimension": True,
+                    "default": 0,
+                },
+                "g": {
+                    "key": "groups",
+                    "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
+                    "default": 1,
+                },
+                "b": {
+                    "key": "bias",
+                    "value": r"(T|F)",
+                    "value_class": "option",
+                    "default": True,
+                },
+                "d": {
+                    "key": "dilation",
+                    "value": r"[1-9]\d*$",
+                    "value_class": "geometry",
+                    "per_dimension": True,
+                    "default": 1,
+                },
+            },
+        },
+        "torch": {2: "ConvTranspose1d", 3: "ConvTranspose2d", 4: "ConvTranspose3d"},
+    },
+    "U": {
+        "name": "Upsample",
+        "shape_rule": "upsample",
+        "enum_required": False,
+        "enum": {
+            "p": {
+                "name": "PixelShuffle",
+                "shape_rule": "pixel_shuffle",
+                "arg": {
+                    "req": True,
+                    "fixed": [{"value": r"[1-9]\d*$", "value_class": "option"}],
+                },
+                "torch": {3: "PixelShuffle"},
+            },
+            "u": {
+                "name": "PixelUnshuffle",
+                "shape_rule": "pixel_unshuffle",
+                "arg": {
+                    "req": True,
+                    "fixed": [{"value": r"[1-9]\d*$", "value_class": "option"}],
+                },
+                "torch": {3: "PixelUnshuffle"},
+            },
+        },
+        "arg": {
+            "req": False,
+            "fixed": [
+                {
+                    "value": r"\d+(\.\d*)?$",
+                    "value_class": "option",
+                    "per_dimension": True,
+                    "optional": True,
+                },
+            ],
+            "named": {
+                "z": {
+                    "key": "size",
+                    "value": r"[1-9]\d*$",
+                    "value_class": "size",
+                    "per_dimension": True,
+                },
+                "m": {
+                    "key": "mode",
+                    "value": r"(n|l|b|c|t)$",
+                    "value_class": "option",
+                    "map": {
+                        "n": "nearest",
+                        "l": "linear",
+                        "b": "bilinear",
+                        "c": "bicubic",
+                        "t": "trilinear",
+                    },
+                    "default": "nearest",
+                },
+                "a": {
+                    "key": "align_corners",
+                    "value": r"(T|F)",
+                    "value_class": "option",
+                },
+            },
+        },
+        "torch": "Upsample",
+    },
+    "N": {
+        "name": "Normalization",
+        "shape_rule": "preserve",
+        "enum": {
+            "la": {
+                "name": "LayerNorm",
+                "shape_rule": "trailing_norm",
+                "arg": {
+                    "req": False,
+                    "fixed": [
+                        {
+                            "value": r"-?\d+$",
+                            "value_class": "option",
+                            "optional": True,
+                        },
+                    ],
+                    "named": {
+                        "e": {
+                            "key": "eps",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                        "a": {
+                            "key": "elementwise_affine",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                        "b": {
+                            "key": "bias",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                    },
+                },
+                "torch": "LayerNorm",
+            },
+            "gr": {
+                "name": "GroupNorm",
+                "shape_rule": "group_norm",
+                "arg": {
+                    "req": True,
+                    "fixed": [{"value": r"[1-9]\d*$", "value_class": "option"}],
+                    "named": {
+                        "e": {
+                            "key": "eps",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                        "a": {
+                            "key": "affine",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                        "b": {
+                            "key": "bias",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                    },
+                },
+                "torch": "GroupNorm",
+            },
+            "in": {
+                "name": "InstanceNorm",
+                "shape_rule": "size_from_shape",
+                "requires_multiple_spatial": True,
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "e": {
+                            "key": "eps",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                        "m": {
+                            "key": "momentum",
+                            "value": r"(1|0\.\d{1,10})$",
+                            "value_class": "option",
+                        },
+                        "a": {
+                            "key": "affine",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                        "t": {
+                            "key": "track_running_stats",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                        "b": {
+                            "key": "bias",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                    },
+                },
+                "torch": {
+                    2: "InstanceNorm1d",
+                    3: "InstanceNorm2d",
+                    4: "InstanceNorm3d",
+                },
+            },
+            "lo": {
+                "name": "LocalResponseNorm",
+                "shape_rule": "spatial_preserve",
+                "arg": {
+                    "req": True,
+                    "fixed": [{"value": r"[1-9]\d*$", "value_class": "option"}],
+                    "named": {
+                        "a": {
+                            "key": "alpha",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                        "b": {
+                            "key": "beta",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                        "k": {
+                            "key": "k",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                    },
+                },
+                "torch": "LocalResponseNorm",
+            },
+            "rm": {
+                "name": "RMSNorm",
+                "shape_rule": "trailing_norm",
+                "min_torch": "2.4",
+                "arg": {
+                    "req": False,
+                    "fixed": [
+                        {
+                            "value": r"-?\d+$",
+                            "value_class": "option",
+                            "optional": True,
+                        },
+                    ],
+                    "named": {
+                        "e": {
+                            "key": "eps",
+                            "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                            "value_class": "option",
+                        },
+                        "a": {
+                            "key": "elementwise_affine",
+                            "value": r"(T|F)",
+                            "value_class": "option",
+                        },
+                    },
+                },
+                "torch": "RMSNorm",
+            },
+        },
+    },
+    "E": {
+        "name": "Embedding",
+        "shape_rule": "embedding",
+        "first_only": True,
+        "arg": {
+            "req": True,
+            "fixed": [{"value": r"[1-9]\d*$", "value_class": "size"}],
+            "named": {
+                "v": {
+                    "key": "num_embeddings",
+                    "value": r"[1-9]\d*$",
+                    "value_class": "option",
+                    "required": True,
+                },
+                "i": {
+                    "key": "padding_idx",
+                    "value": r"-?\d+$",
+                    "value_class": "option",
+                },
+                "x": {
+                    "key": "max_norm",
+                    "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                    "value_class": "option",
+                },
+                "n": {
+                    "key": "norm_type",
+                    "value": r"([1-9]\d*(\.\d*)?|0\.\d*[1-9]\d*)$",
+                    "value_class": "option",
+                },
+                "q": {
+                    "key": "scale_grad_by_freq",
+                    "value": r"(T|F)",
+                    "value_class": "option",
+                },
+                "s": {
+                    "key": "sparse",
+                    "value": r"(T|F)",
+                    "value_class": "option",
+                },
+            },
+        },
+        "torch": "Embedding",
+    },
+    "Z": {
+        "name": "Padding",
+        "shape_rule": "padding",
+        "enum": {
+            "z": {
+                "name": "ZeroPad",
+                "torch": {2: "ZeroPad1d", 3: "ZeroPad2d", 4: "ZeroPad3d"},
+            },
+            "r": {
+                "name": "ReflectionPad",
+                "reflection": True,
+                "torch": {
+                    2: "ReflectionPad1d",
+                    3: "ReflectionPad2d",
+                    4: "ReflectionPad3d",
+                },
+            },
+            "e": {
+                "name": "ReplicationPad",
+                "torch": {
+                    2: "ReplicationPad1d",
+                    3: "ReplicationPad2d",
+                    4: "ReplicationPad3d",
+                },
+            },
+            "c": {
+                "name": "CircularPad",
+                "circular": True,
+                "torch": {2: "CircularPad1d", 3: "CircularPad2d", 4: "CircularPad3d"},
+            },
+            "f": {
+                "name": "ConstantPad",
+                "arg": {
+                    "req": True,
+                    "fixed": [
+                        {
+                            "value": r"\d+$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "max_values": 6,
+                        }
+                    ],
+                    "named": {
+                        "v": {
+                            "key": "value",
+                            "value": r"-?\d+(\.\d*)?$",
+                            "value_class": "option",
+                            "required": True,
+                        }
+                    },
+                },
+                "torch": {2: "ConstantPad1d", 3: "ConstantPad2d", 4: "ConstantPad3d"},
+            },
+        },
+        "arg": {
+            "req": True,
+            "fixed": [
+                {
+                    "value": r"\d+$",
+                    "value_class": "geometry",
+                    "per_dimension": True,
+                    "max_values": 6,
+                }
+            ],
+        },
+    },
+    "S": {
+        "name": "ChannelShuffle",
+        "shape_rule": "channel_shuffle",
+        "arg": {
+            "req": True,
+            "fixed": [{"value": r"[1-9]\d*$", "value_class": "option"}],
+        },
+        "torch": "ChannelShuffle",
+    },
+    "K": {
+        "name": "BlockTransform",
+        "shape_rule": "preserve",
+        "enum": {
+            "u": {
+                "name": "Unfold",
+                "shape_rule": "unfold",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "k": {
+                            "key": "kernel_size",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "required": True,
+                        },
+                        "d": {
+                            "key": "dilation",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "default": 1,
+                        },
+                        "p": {
+                            "key": "padding",
+                            "value": r"\d+$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "default": 0,
+                        },
+                        "s": {
+                            "key": "stride",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "default": 1,
+                        },
+                    },
+                },
+                "torch": {3: "Unfold"},
+            },
+            "f": {
+                "name": "Fold",
+                "shape_rule": "fold",
+                "arg": {
+                    "req": False,
+                    "named": {
+                        "z": {
+                            "key": "output_size",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "size",
+                            "per_dimension": True,
+                            "required": True,
+                        },
+                        "k": {
+                            "key": "kernel_size",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "required": True,
+                        },
+                        "d": {
+                            "key": "dilation",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "default": 1,
+                        },
+                        "p": {
+                            "key": "padding",
+                            "value": r"\d+$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "default": 0,
+                        },
+                        "s": {
+                            "key": "stride",
+                            "value": r"[1-9]\d*$",
+                            "value_class": "geometry",
+                            "per_dimension": True,
+                            "default": 1,
+                        },
+                    },
+                },
+                "torch": {2: "Fold"},
+            },
+        },
+    },
+    "I": {"name": "Identity", "shape_rule": "preserve", "torch": "Identity"},
 }

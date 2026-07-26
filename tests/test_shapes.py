@@ -60,6 +60,20 @@ def test_resolver_rejects_empty_input_shape() -> None:
         list(resolve_components(parse_component("D"), (), 2))
 
 
+@pytest.mark.parametrize("input_shape", [(0,), (-5,), (3, 0, 8)])
+def test_resolver_rejects_nonpositive_input_dimensions(
+    input_shape: tuple[int, ...],
+) -> None:
+    with pytest.raises(ArgumentError, match="only positive sizes"):
+        list(resolve_components(parse_component("D"), input_shape, 2))
+
+
+@pytest.mark.parametrize("output_width", [0, -3])
+def test_resolver_rejects_nonpositive_output_width(output_width: int) -> None:
+    with pytest.raises(ArgumentError, match="Output width must be at least 1"):
+        list(resolve_components(parse_component("D"), (4,), output_width))
+
+
 def test_resolver_rejects_unknown_metadata_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -76,7 +90,7 @@ def test_resolver_rejects_unknown_metadata_rule(
         ("Pm[k=3,s=2,p=1]", (4, 11, 13), (4, 6, 7)),
         ("Pa[k=3,s=2,p=1]", (4, 11, 13), (4, 6, 7)),
         ("Pm[k=3]", (4, 10, 11), (4, 3, 3)),
-        ("Pq[2]", (4, 10, 11), (4, 2, 2)),
+        ("Pqa[2]", (4, 10, 11), (4, 2, 2)),
     ],
 )
 def test_spatial_rules_propagate_shapes(
@@ -279,7 +293,7 @@ def test_spatial_components_require_kernel_size(nnstring: str) -> None:
 
 @pytest.mark.parametrize(
     "nnstring",
-    ["C[4,k=3]", "Pm[k=2]", "Pa[k=2]", "Pq[2]", "Ds"],
+    ["C[4,k=3]", "Pm[k=2]", "Pa[k=2]", "Pqa[2]", "Ds"],
 )
 def test_spatial_components_reject_rank_one(nnstring: str) -> None:
     with pytest.raises(ArgumentError, match="requires a spatial shape"):
@@ -329,9 +343,9 @@ def test_unavailable_input_symbols_report_required_rank(
 @pytest.mark.parametrize(
     ("nnstring", "shape", "value_count", "spatial_rank"),
     [
-        ("Pq[4:2]", (3, 8), 2, 1),
-        ("Pq[4:2:1]", (3, 8, 9), 3, 2),
-        ("Pq[4:2]", (3, 8, 9, 10), 2, 3),
+        ("Pqa[4:2]", (3, 8), 2, 1),
+        ("Pqa[4:2:1]", (3, 8, 9), 3, 2),
+        ("Pqa[4:2]", (3, 8, 9, 10), 2, 3),
     ],
 )
 def test_per_dimension_target_count_matches_spatial_rank(
@@ -349,10 +363,12 @@ def test_per_dimension_target_count_matches_spatial_rank(
 @pytest.mark.parametrize(
     ("nnstring", "expected_args", "expected_shape"),
     [
-        ("Pq[4:2]", ((4, 2),), (3, 4, 2)),
-        ("Pq[4:n]", ((4, None),), (3, 4, 20)),
-        ("Pq[s1/2:n]", ((8, None),), (3, 8, 20)),
-        ("Pq[n]", ((None, None),), (3, 16, 20)),
+        ("Pqa[4:2]", ((4, 2),), (3, 4, 2)),
+        # Keep-code targets resolve to their concrete running sizes because
+        # the 1d adaptive backends reject None markers.
+        ("Pqa[4:n]", ((4, 20),), (3, 4, 20)),
+        ("Pqa[s1/2:n]", ((8, 20),), (3, 8, 20)),
+        ("Pqa[n]", ((16, 20),), (3, 16, 20)),
     ],
 )
 def test_adaptive_pool_resolves_per_dimension_targets(

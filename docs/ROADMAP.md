@@ -53,7 +53,7 @@ Python ≥ 3.10.
 | 10 | Formal grammar (EBNF + reserved syntax) and property-based tests | `docs:` | done |
 | 10b | Expression completeness: input symbols (`c`, generalized `d`, `s1`–`s3`), division, general multipliers, per-dimension values | `feat:` | done |
 | 10c | Argument completeness for existing components: dilation, conv bias, padding modes, ceil-mode, per-dimension geometry | `feat:` | done |
-| 10d | Component completeness: every remaining Sequential-compatible torch.nn layer family, plus an executable completeness inventory | `feat:` | pending |
+| 10d | Component completeness: every remaining Sequential-compatible torch.nn layer family, plus an executable completeness inventory | `feat!:` | done |
 | 11 | Public API polish (`build`, `parse`, `validate`, `describe`, params) | `feat!:` | pending |
 | 12 | Strictness ratchet: full lint/type/coverage targets | `chore:` | pending |
 | 13 | Documentation: README, examples, Sphinx, contribution guides | `docs:` | pending |
@@ -97,8 +97,7 @@ invalidate any v0.1 string:
 - Branching via parentheses, with explicit merge operators; a DAG builder beyond
   `nn.Sequential`.
 - Additional layer families, with component letters already reserved: recurrent
-  (`R`), further normalizations (`N`), transposed convolutions (`T`), embeddings
-  (`E`), upsampling (`U`), and merge operators for branching (`M`).
-- Letters not yet allocated stay free for future components: `G`, `H`, `I`, `J`,
-  `K`, `O`, `Q`, `S`, `V`, `W`, `X`, `Y`, `Z`.
+  (`R`) and merge operators for branching (`M`).
+- Letters not yet allocated stay free for future components: `G`, `H`, `J`, `O`,
+  `Q`, `V`, `W`, `X`, `Y`.
 - Backend abstraction, if users need non-PyTorch output.

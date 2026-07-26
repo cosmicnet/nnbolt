@@ -18,6 +18,7 @@ from typing import TypeAlias, cast
 
 import pytest
 import torch.nn as nn
+from conftest import require_rms_norm
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -41,7 +42,23 @@ InvalidArchitectureCase: TypeAlias = tuple[
     type[NNBoltError],
 ]
 
-COMPONENT_CODES = ("L", "B", "A", "D", "C", "P", "F")
+COMPONENT_CODES = (
+    "L",
+    "B",
+    "A",
+    "D",
+    "C",
+    "P",
+    "F",
+    "T",
+    "U",
+    "N",
+    "E",
+    "Z",
+    "S",
+    "K",
+    "I",
+)
 ACTIVATION_CODES = (
     "re",
     "lr",
@@ -67,11 +84,16 @@ ACTIVATION_CODES = (
     "rs",
     "sm",
     "lm",
+    "gl",
+    "th",
+    "smi",
+    "sx",
 )
-POOL_CODES = ("m", "a", "q")
+POOL_CODES = ("m", "a", "qa", "qm", "p", "f")
 NAMED_ARGUMENT_KEYS = {
     "L": ("b",),
     "B": ("e", "m", "a", "t"),
+    "Bs": ("e", "m", "a", "t"),
     "Are": (),
     "Alr": ("n", "i"),
     "Age": ("a",),
@@ -96,13 +118,42 @@ NAMED_ARGUMENT_KEYS = {
     "Ars": ("i",),
     "Asm": ("d",),
     "Alm": ("d",),
+    "Agl": ("d",),
+    "Ath": ("t", "v", "i"),
+    "Asmi": ("d",),
+    "Asx": (),
     "D": ("p", "i"),
     "Ds": ("p", "i"),
+    "Da": ("p", "i"),
+    "Das": ("p", "i"),
     "C": ("k", "s", "p", "d", "g", "b", "m"),
     "Pm": ("k", "s", "p", "d", "c"),
     "Pa": ("k", "s", "p", "c", "u", "v"),
-    "Pq": (),
+    "Pqa": (),
+    "Pqm": (),
+    "Pp": ("k", "s", "c"),
+    "Pf": ("k", "t", "r"),
     "F": (),
+    "Fu": (),
+    "T": ("k", "s", "p", "u", "g", "b", "d"),
+    "U": ("z", "m", "a"),
+    "Up": (),
+    "Uu": (),
+    "Nla": ("e", "a", "b"),
+    "Ngr": ("e", "a", "b"),
+    "Nin": ("e", "m", "a", "t", "b"),
+    "Nlo": ("a", "b", "k"),
+    "Nrm": ("e", "a"),
+    "E": ("v", "i", "x", "n", "q", "s"),
+    "Zz": (),
+    "Zr": (),
+    "Ze": (),
+    "Zc": (),
+    "Zf": ("v",),
+    "S": (),
+    "Ku": ("k", "d", "p", "s"),
+    "Kf": ("z", "k", "d", "p", "s"),
+    "I": (),
 }
 
 DOCUMENTED_EXAMPLES: tuple[ArchitectureCase, ...] = (
@@ -123,16 +174,50 @@ DOCUMENTED_EXAMPLES: tuple[ArchitectureCase, ...] = (
     ("L[64]AreL[o]", 10, 1),
     (
         "C[32,k=3,p=1]BAreC[32,k=3,p=1]BArePm[k=2]"
-        "C[64,k=3,p=1]BArePq[1]FL[128]AreD[p=0.5]L[o]",
+        "C[64,k=3,p=1]BArePqa[1]FL[128]AreD[p=0.5]L[o]",
         (3, 32, 32),
         10,
     ),
     ("C[16,k=3]BArePm[k=2]FL[o]", (8, 64), 4),
-    ("C[8,k=3,p=1]BArePq[2]FL[o]", (2, 8, 8, 8), 3),
-    ("C[c*2,k=3]Pq[s1/2:n]FL[o]", (3, 16, 20), 2),
-    ("Pq[4:2]", (3, 16, 20), 2),
+    ("C[8,k=3,p=1]BArePqa[2]FL[o]", (2, 8, 8, 8), 3),
+    ("C[c*2,k=3]Pqa[s1/2:n]FL[o]", (3, 16, 20), 2),
+    ("Pqa[4:2]", (3, 16, 20), 2),
     ("C[4,k=3:5]", (3, 8, 10), 2),
     ("C[4,k=3,p=s]", (3, 8, 10), 2),
+    ("T[4,k=3,s=2,p=1,u=1]", (2, 5), 2),
+    ("U[2.0]", (3, 4, 5), 2),
+    ("U[2]", (3, 4, 5), 2),
+    ("U[z=6:7,m=b,a=F]", (3, 4, 5), 2),
+    ("Up[2]", (8, 4, 5), 2),
+    ("Uu[2]", (2, 8, 10), 2),
+    ("Nla[2]", (4, 5, 6), 2),
+    ("Ngr[1]", (4, 5, 6), 2),
+    ("Nin", (4, 5, 6), 2),
+    ("Nlo[3]", (4, 5, 6), 2),
+    ("Nrm", (4, 5, 6), 2),
+    ("Bs", (4, 5, 6), 2),
+    ("E[d,v=20]FL[o]", 5, 2),
+    ("Agl[d=1]Ath[t=0.0,v=-1.0]Asmi[d=0]", (4, 6), 2),
+    ("Asx", (4, 6, 7), 2),
+    ("Da[p=0.2]", 4, 2),
+    ("Das[p=0.2]", (4, 6), 2),
+    ("Pqm[2]", (3, 6, 7), 2),
+    ("Pp[2.0,k=2]", (3, 6, 7), 2),
+    ("Pf[k=2,r=0.5:0.5]", (3, 6, 8), 2),
+    ("Zz[1:2]", (3, 6, 7), 2),
+    ("Zr[1:1:2:2]", (3, 6, 7), 2),
+    ("Ze[1]", (3, 6, 7), 2),
+    ("Zc[1]", (3, 6, 7), 2),
+    ("Zf[1,v=-0.5]", (3, 6, 7), 2),
+    ("S[3]", (6, 4), 2),
+    ("Ku[k=2]", (3, 4, 5), 2),
+    ("Kf[z=4:5,k=2]", (12, 12), 2),
+    ("I", (3, 4), 2),
+    ("F[1,2]", (2, 3, 4), 2),
+    ("Fu[1,2:2]", (3, 4), 2),
+    ("C[4,k=3]FL[d/c]", (3, 8, 8), 2),
+    ("Pqa[n]", (3, 8), 2),
+    ("Fu[0,2:2:2:2]", (16,), 2),
 )
 
 settings.register_profile(
@@ -242,7 +327,7 @@ def _conv_modifiers(
     if draw(st.booleans()):
         parts.append(draw(st.sampled_from(("Are", "Ata", "Age[a=t]"))))
 
-    pool_kind = draw(st.sampled_from(("none", "m", "a", "q")))
+    pool_kind = draw(st.sampled_from(("none", "m", "a", "qa")))
     if pool_kind in {"m", "a"}:
         is_per_dimension = len(spatial_shape) > 1 and draw(st.booleans())
         if pool_kind == "m":
@@ -319,10 +404,10 @@ def _conv_modifiers(
                 strict=True,
             )
         ]
-    elif pool_kind == "q":
+    elif pool_kind == "qa":
         if draw(st.booleans()):
             output_size = draw(st.integers(min_value=1, max_value=3))
-            parts.append(f"Pq[{output_size}]")
+            parts.append(f"Pqa[{output_size}]")
             spatial_shape = [output_size] * len(spatial_shape)
         else:
             # Draw each target as a (written text, resolved size) pair: s{i}
@@ -346,7 +431,7 @@ def _conv_modifiers(
                 )
                 targets.append(target[0])
                 resolved_targets.append(target[1])
-            parts.append(f"Pq[{':'.join(targets)}]")
+            parts.append(f"Pqa[{':'.join(targets)}]")
             spatial_shape = resolved_targets
 
     if draw(st.booleans()):
@@ -536,8 +621,93 @@ def _conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
     return "".join(parts), input_shape, output_width
 
 
-def _architecture_cases() -> st.SearchStrategy[ArchitectureCase]:
+@st.composite
+def _complete_conv_architectures(draw: st.DrawFn) -> ArchitectureCase:
+    """Generate conv stacks containing the newly completed tractable families.
+
+    Parameters
+    ----------
+    draw : st.DrawFn
+        Hypothesis draw function.
+
+    Returns
+    -------
+    ArchitectureCase
+        Architecture string with compatible input and output bindings.
+    """
+    spatial_rank = draw(st.integers(min_value=1, max_value=3))
+    spatial_shape = tuple(
+        draw(
+            st.lists(
+                st.integers(min_value=3, max_value=8),
+                min_size=spatial_rank,
+                max_size=spatial_rank,
+            )
+        )
+    )
+    input_shape = (2, *spatial_shape)
+    output_width = draw(st.integers(min_value=1, max_value=8))
+    upsample = draw(st.sampled_from(("U[1.0]", "U[z=4]")))
+    padding = draw(st.sampled_from(("Zz[1]", "Zr[1]", "Ze[1]", "Zc[1]")))
+    # Nrm is drawn only where the pinned backend provides RMSNorm, keeping the
+    # strategy runnable on the declared torch floor.
+    normalization_options = ("Nla", "Ngr[1]", "Nin", "Nlo[3]") + (
+        ("Nrm",) if hasattr(nn, "RMSNorm") else ()
+    )
+    normalization = draw(st.sampled_from(normalization_options))
+    nnstring = f"C[4,k=1]T[4,k=1]{upsample}{padding}{normalization}FL[o]"
+    return nnstring, input_shape, output_width
+
+
+@st.composite
+def _embedding_architectures(draw: st.DrawFn) -> ArchitectureCase:
+    """Generate embedding-headed cases ending in a flattened linear head.
+
+    Parameters
+    ----------
+    draw : st.DrawFn
+        Hypothesis draw function.
+
+    Returns
+    -------
+    ArchitectureCase
+        Embedding architecture with compatible shape and output bindings.
+    """
+    input_width = draw(st.integers(min_value=2, max_value=12))
+    output_width = draw(st.integers(min_value=1, max_value=8))
+    vocabulary = draw(st.integers(min_value=4, max_value=32))
+    embedding_width = draw(st.sampled_from(("d", "o", "4", "d*2")))
+    return (
+        f"E[{embedding_width},v={vocabulary}]FL[o]",
+        input_width,
+        output_width,
+    )
+
+
+def _representable_architecture_cases() -> st.SearchStrategy[ArchitectureCase]:
+    """Return architecture cases supported by the flat parameter projection.
+
+    Returns
+    -------
+    st.SearchStrategy[ArchitectureCase]
+        Linear and convolutional parameter-block architectures.
+    """
     return st.one_of(_linear_architectures(), _conv_architectures())
+
+
+def _architecture_cases() -> st.SearchStrategy[ArchitectureCase]:
+    """Return all generated buildable architecture families.
+
+    Returns
+    -------
+    st.SearchStrategy[ArchitectureCase]
+        Representable, completed-convolution, and embedding-headed cases.
+    """
+    return st.one_of(
+        _representable_architecture_cases(),
+        _complete_conv_architectures(),
+        _embedding_architectures(),
+    )
 
 
 @st.composite
@@ -594,8 +764,8 @@ def _canonical_params(draw: st.DrawFn) -> dict[str, str | None]:
                         "m,k=3:2,s=2:1,p=1:0,d=2:1,c=T",
                         "a,k=2,s=1",
                         "a,k=2:3,c=T,u=F,v=3",
-                        "q,1",
-                        "q,s1/2:n",
+                        "qa,1",
+                        "qa,s1/2:n",
                     )
                 )
             )
@@ -714,6 +884,7 @@ def test_builds_every_grammar_example(
     input_dimensions: InputDimensions,
     output_width: int,
 ) -> None:
+    require_rms_norm(nnstring)
     assert isinstance(build(nnstring, input_dimensions, output_width), nn.Sequential)
 
 
@@ -731,7 +902,7 @@ def test_builds_every_grammar_example(
         ("L[d", 8, ParseError),
         ("L", 8, ParseError),
         ("C[4]", (3, 8), ArgumentError),
-        ("Pq", (3, 8), ParseError),
+        ("Pqa", (3, 8), ParseError),
         ("L[4]", (3, 8), ArgumentError),
         ("C[4,k=3]", 8, ArgumentError),
         ("Pm[k=2]", 8, ArgumentError),
@@ -740,11 +911,11 @@ def test_builds_every_grammar_example(
         ("L[s1]", 8, ArgumentError),
         ("FL[s2]", (3, 8), ArgumentError),
         ("FL[s3]", (3, 8, 9), ArgumentError),
-        ("Pq[4:2]", (3, 8), ArgumentError),
-        ("Pq[4:2:1]", (3, 8, 9), ArgumentError),
-        ("Pq[4:2]", (3, 8, 9, 10), ArgumentError),
+        ("Pqa[4:2]", (3, 8), ArgumentError),
+        ("Pqa[4:2:1]", (3, 8, 9), ArgumentError),
+        ("Pqa[4:2]", (3, 8, 9, 10), ArgumentError),
         ("L[d*2/3]", 8, ArgumentError),
-        ("Pq[1:2:3:4]", (3, 8, 9, 10), ArgumentError),
+        ("Pqa[1:2:3:4]", (3, 8, 9, 10), ArgumentError),
         ("C[4,k=c*2]", (3, 8), ArgumentError),
         ("C[4,k=3]", (3, 2), ArgumentError),
         ("C[4,k=3:3:3]", (3, 8, 9), ArgumentError),
@@ -753,6 +924,20 @@ def test_builds_every_grammar_example(
         ("C[4,k=3,p=x]", (3, 8), ArgumentError),
         ("C[4,k=3,m=x]", (3, 8), ArgumentError),
         ("Pa[k=2,v=2]", (3, 8), ArgumentError),
+        ("L[o,,b=F]", 8, ArgumentError),
+        ("L[4,]", 8, ArgumentError),
+        ("D[,p=0.5]", 8, ArgumentError),
+        ("L[4,b=T,b=F]", 8, ArgumentError),
+        ("L[d/100]", 64, ArgumentError),
+        ("L[4]", 0, ArgumentError),
+        ("C[9,k=3,g=2]", (4, 8, 8), ArgumentError),
+        ("Pm[k=2,p=2]", (3, 8, 8), ArgumentError),
+        ("Pa[k=1:1:3]", (1, 4, 4, 2), ArgumentError),
+        ("Pf[k=2,t=5]", (1, 6, 6, 6), ArgumentError),
+        ("Zc[7]", (2, 6, 6), ArgumentError),
+        ("E[8,v=10,i=10]", 5, ArgumentError),
+        ("U[2]", (2, 2, 2, 2, 2), ArgumentError),
+        ("Nin", (3, 1), ArgumentError),
     ],
 )
 def test_documented_invalid_strings_raise_exact_exception_type(
@@ -794,7 +979,7 @@ def test_generated_params_round_trip(params: dict[str, str | None]) -> None:
     assert to_params(bolt_from_params(params)) == params
 
 
-@given(_architecture_cases())
+@given(_representable_architecture_cases())
 def test_generated_canonical_strings_round_trip(case: ArchitectureCase) -> None:
     nnstring, _, _ = case
     params = cast(dict[str, str | None], to_params(nnstring))

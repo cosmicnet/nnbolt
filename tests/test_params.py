@@ -10,7 +10,7 @@ import nnbolt.params
 from nnbolt import ParamsError, bolt_from_params, to_params
 
 IMAGE_CLASSIFIER = (
-    "C[32,k=3,p=1]BArePm[k=2]C[64,k=3,p=1]BArePq[1]FL[128]AreD[p=0.5]L[o]"
+    "C[32,k=3,p=1]BArePm[k=2]C[64,k=3,p=1]BArePqa[1]FL[128]AreD[p=0.5]L[o]"
 )
 IMAGE_CLASSIFIER_PARAMS = {
     "C1": "32,k=3,p=1",
@@ -20,7 +20,7 @@ IMAGE_CLASSIFIER_PARAMS = {
     "C2": "64,k=3,p=1",
     "B2": "",
     "A2": "re",
-    "P2": "q,1",
+    "P2": "qa,1",
     "L3": "128",
     "A3": "re",
     "D3": "p=0.5",
@@ -87,7 +87,7 @@ def test_bolt_from_params_emits_conv_blocks_and_automatic_flatten() -> None:
 @pytest.mark.parametrize(
     ("pool_value", "dropout_value", "expected_modifiers"),
     [
-        ("q,1", "p=0.2", "Pq[1]D[p=0.2]"),
+        ("qa,1", "p=0.2", "Pqa[1]D[p=0.2]"),
         ("m", "s", "PmDs"),
     ],
 )
@@ -355,7 +355,7 @@ def test_params_round_trip(params: dict[str, str | None]) -> None:
     "params",
     [
         {"L1": "d/3", "L2": "o"},
-        {"C1": "c*2,k=3", "P1": "q,s1/2:n", "L2": "o"},
+        {"C1": "c*2,k=3", "P1": "qa,s1/2:n", "L2": "o"},
     ],
 )
 def test_params_round_trip_preserves_symbolic_values(
@@ -371,6 +371,20 @@ def test_params_round_trip_preserves_complete_spatial_arguments() -> None:
         "L2": "o",
     }
 
+    assert to_params(bolt_from_params(params)) == params
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"L1": "8", "D1": "a,p=0.2", "L2": "o"},
+        {"L1": "8", "D1": "as,p=0.2", "L2": "o"},
+        {"C1": "8,k=3", "P1": "qm,2", "L2": "o"},
+    ],
+)
+def test_params_round_trip_preserves_new_composite_codes(
+    params: dict[str, str | None],
+) -> None:
     assert to_params(bolt_from_params(params)) == params
 
 
@@ -414,6 +428,42 @@ def test_to_params_rejects_nonrepresentable_strings(
 ) -> None:
     with pytest.raises(ParamsError, match=re.escape(message)):
         to_params(nnstring)
+
+
+@pytest.mark.parametrize(
+    "nnstring",
+    [
+        "L[8]T[4,k=3]L[o]",
+        "L[8]U[2.0]L[o]",
+        "L[8]NlaL[o]",
+        "L[8]E[4,v=10]L[o]",
+        "L[8]Zz[1]L[o]",
+        "L[8]S[2]L[o]",
+        "L[8]Ku[k=2]L[o]",
+        "L[8]IL[o]",
+    ],
+)
+def test_to_params_rejects_unrepresentable_component_letters(nnstring: str) -> None:
+    with pytest.raises(ParamsError, match="cannot be represented"):
+        to_params(nnstring)
+
+
+@pytest.mark.parametrize(
+    "nnstring",
+    [
+        "C[4,k=3]F[0]L[o]",
+        "C[4,k=3]F[0,-1]L[o]",
+        "C[4,k=3]Fu[0,2:2]L[o]",
+    ],
+)
+def test_to_params_rejects_nonbare_flatten_forms(nnstring: str) -> None:
+    with pytest.raises(ParamsError, match="Only bare flatten F"):
+        to_params(nnstring)
+
+
+def test_to_params_rejects_sync_batch_norm_enum() -> None:
+    with pytest.raises(ParamsError, match="Enum-coded batch normalization"):
+        to_params("L[8]BsL[o]")
 
 
 def test_to_params_wraps_parse_errors() -> None:

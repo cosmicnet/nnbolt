@@ -16,12 +16,13 @@ from .metadata import bolt_meta
 _RESERVED_COMPONENT_CHARACTERS = frozenset("()0123456789")
 _SYMBOLS = frozenset(("c", "d", "o", "s1", "s2", "s3"))
 _SYMBOL_MINIMUM_RANK = {"c": 2, "s1": 2, "s2": 3, "s3": 4}
+_SYMBOL_PATTERN = r"(?:c|d|o|s[1-3])"
 _SIZE_BASE_PATTERN = r"(?:c|d|o|s[1-3]|\d+)"
 _MULTIPLICATION_EXPRESSION = re.compile(
-    rf"(?P<base>{_SIZE_BASE_PATTERN})\*(?P<operand>\d+(?:\.\d*)?)"
+    rf"(?P<base>{_SIZE_BASE_PATTERN})\*(?P<operand>{_SYMBOL_PATTERN}|\d+(?:\.\d*)?)"
 )
 _DIVISION_EXPRESSION = re.compile(
-    rf"(?P<base>{_SIZE_BASE_PATTERN})/(?P<operand>[1-9]\d*)"
+    rf"(?P<base>{_SIZE_BASE_PATTERN})/(?P<operand>{_SYMBOL_PATTERN}|[1-9]\d*)"
 )
 
 # Example BOLT strings
@@ -80,7 +81,7 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
             else:
                 raise ParseError(
                     f"Unrecognized component '{char}' at position {i}. "
-                    f"Valid components are: {list(bolt_meta.keys())}. "
+                    f"Valid components are: {list(bolt_meta)}. "
                     f"Input so far: '{nnstring[:i]}'"
                 )
 
@@ -103,14 +104,16 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
                         this_com["enum"] = enum_str
                         inf = _component_metadata(this_com)
                     else:
+                        valid_enums = list(inf["enum"])
                         raise ParseError(
                             f"Unrecognized enum string '{enum_str}' for component '{char}' at position {i}. "
-                            f"Valid enums are: {list(inf['enum'].keys())}. "
+                            f"Valid enums are: {valid_enums}. "
                             f"Input so far: '{nnstring[:i]}'"
                         )
 
             if "arg" in inf:
                 arg_str = ""
+                has_brackets = next_char == "["
                 if next_char == "[":
                     i += 1
                     next_char = next(nniter)
@@ -130,6 +133,11 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
                 if inf["arg"]["req"] and arg_str == "":
                     raise ParseError(
                         f"Missing required arguments for component '{char}' at position {i}. "
+                        f"Input so far: '{nnstring[:i]}'"
+                    )
+                if has_brackets and inf["arg"].get("reject_empty") and not arg_str:
+                    raise ParseError(
+                        f"Empty argument list for component '{char}' at position {i}. "
                         f"Input so far: '{nnstring[:i]}'"
                     )
                 this_com["arg"] = arg_str
@@ -230,11 +238,19 @@ def _parse_value(
         base_value = _resolve_size_base(
             multiplication.group("base"), symbols, input_rank
         )
-        return int(base_value * float(multiplication.group("operand")))
+        # Symbol operands resolve like bases: original-input bindings with
+        # the same availability rules, so d/c and s1*s2 stay input-adaptive.
+        operand_text = multiplication.group("operand")
+        if operand_text in _SYMBOLS:
+            multiplier: float = _resolve_symbol(operand_text, symbols, input_rank)
+        else:
+            multiplier = float(operand_text)
+        return int(base_value * multiplier)
     division = _DIVISION_EXPRESSION.fullmatch(value)
     if division is not None:
         base_value = _resolve_size_base(division.group("base"), symbols, input_rank)
-        return base_value // int(division.group("operand"))
+        divisor = _resolve_size_base(division.group("operand"), symbols, input_rank)
+        return base_value // divisor
     if re.fullmatch(r"-?\d+", value):
         return int(value)
     if re.fullmatch(r"-?\d+\.\d*", value):
@@ -359,7 +375,7 @@ def _matches_argument_value(value: str, metadata: dict) -> bool:
         Whether every element is lexically valid for this argument.
     """
     values = value.split(":") if metadata.get("per_dimension") else [value]
-    if len(values) > 3:
+    if _exceeds_value_count(value, metadata):
         return False
     value_map = metadata.get("map", {})
     if value in value_map:
@@ -370,6 +386,32 @@ def _matches_argument_value(value: str, metadata: dict) -> bool:
         or _matches_scalar_value(item, metadata)
         for item in values
     )
+
+
+def _exceeds_value_count(value: str, metadata: dict) -> bool:
+    """Return whether a per-dimension value has too many elements.
+
+    Parameters
+    ----------
+    value : str
+        Complete argument value, possibly colon-separated per dimension.
+    metadata : dict
+        Argument metadata carrying the per-dimension flag and value cap.
+
+    Returns
+    -------
+    bool
+        Whether the element count exceeds the argument's cap.
+    """
+    if not metadata.get("per_dimension"):
+        return False
+    # Spatial arguments cap at three values (one per supported spatial
+    # dimension); metadata overrides the cap for per-side padding and lifts
+    # it entirely (None) where torch accepts any count, such as unflatten.
+    max_values = metadata.get("max_values", 3)
+    if max_values is None:
+        return False
+    return len(value.split(":")) > max_values
 
 
 def _has_chained_expression(value: str, metadata: dict) -> bool:
@@ -397,6 +439,9 @@ def _parse_argument_value(
     metadata: dict,
     symbols: dict[str, int],
     input_rank: int,
+    *,
+    component_name: str,
+    position: int,
 ) -> bool | int | float | str | None | tuple[int | None, ...]:
     """Parse a scalar or per-dimension value for a backend constructor.
 
@@ -410,6 +455,10 @@ def _parse_argument_value(
         Bindings available for the original input and requested output.
     input_rank : int
         Rank of the original model input.
+    component_name : str
+        Component name used in error messages.
+    position : int
+        Constructor-argument position used in error messages.
 
     Returns
     -------
@@ -419,7 +468,8 @@ def _parse_argument_value(
     Raises
     ------
     ArgumentError
-        If any element has no supported explicit representation.
+        If any element has no supported explicit representation or a size
+        element resolves below 1.
     """
     value_map = metadata.get("map")
     if value_map is not None and value in value_map:
@@ -430,6 +480,16 @@ def _parse_argument_value(
     parsed = tuple(
         _parse_value(item, symbols, input_rank, element_map) for item in values
     )
+    if metadata.get("value_class") == "size":
+        # Literal sizes are lexically positive, but expressions such as d/100
+        # can floor to zero and would silently build degenerate layers.
+        for element in parsed:
+            if isinstance(element, int) and element < 1:
+                raise ArgumentError(
+                    f"Size value '{value}' at position {position} for "
+                    f"'{component_name}' resolves to {element}; sizes must "
+                    "be at least 1."
+                )
     if len(parsed) == 1:
         return parsed[0]
     return parsed
@@ -454,6 +514,38 @@ def _raise_chained_expression(value: str, metadata: dict) -> None:
         raise ArgumentError(
             f"Chained expression '{value}' is not supported; size expressions "
             "allow at most one operation."
+        )
+
+
+def _raise_value_count(
+    value: str,
+    metadata: dict,
+    component_name: str,
+    position: int,
+) -> None:
+    """Reject per-dimension values with too many elements.
+
+    Parameters
+    ----------
+    value : str
+        Complete argument value, possibly colon-separated per dimension.
+    metadata : dict
+        Argument metadata carrying the per-dimension flag and value cap.
+    component_name : str
+        Component name used in the error message.
+    position : int
+        Constructor-argument position used in the error message.
+
+    Raises
+    ------
+    ArgumentError
+        If the element count exceeds the argument's cap.
+    """
+    if _exceeds_value_count(value, metadata):
+        raise ArgumentError(
+            f"Per-dimension value '{value}' at position {position} for "
+            f"'{component_name}' has {len(value.split(':'))} elements; at "
+            f"most {metadata.get('max_values', 3)} are allowed."
         )
 
 
@@ -524,6 +616,15 @@ def _parse_arg(
         If an argument is missing, invalid, unknown, or unexpected.
     """
     arg_in = arg_str.split(",")
+    # An empty element would end the named-argument loop early and silently
+    # drop everything written after the extra comma, so no element may be
+    # empty. The empty string then only marks an exhausted argument list.
+    if arg_str and "" in arg_in:
+        raise ArgumentError(
+            f"Empty argument element at position "
+            f"{position_offset + arg_in.index('')} for '{inf['name']}'; "
+            "remove the extra comma."
+        )
     arg_list = []
     arg_dict = {}
     argiter = iter(arg_in)
@@ -534,6 +635,13 @@ def _parse_arg(
     if "fixed" in inf["arg"]:
         for i in range(len(inf["arg"]["fixed"])):
             argument_metadata = _fixed_argument_metadata(inf["arg"]["fixed"][i])
+            is_optional = argument_metadata.get("optional", False)
+            # An optional positional is "absent" when the list has run out or
+            # the next element is already a named argument; the constructor
+            # position still advances so later errors report true positions.
+            if is_optional and (arg == "" or "=" in arg):
+                pos += 1
+                continue
             if "=" in arg:
                 raise ArgumentError(
                     f"Invalid positional argument '{arg}' at position {pos} for '{inf['name']}'. "
@@ -541,6 +649,7 @@ def _parse_arg(
                 )
             elif not _matches_argument_value(arg, argument_metadata):
                 _raise_chained_expression(arg, argument_metadata)
+                _raise_value_count(arg, argument_metadata, inf["name"], pos)
                 raise ArgumentError(
                     f"Invalid value '{arg}' at position {pos} for '{inf['name']}'. "
                     f"Expected format: {argument_metadata['value']}."
@@ -555,6 +664,8 @@ def _parse_arg(
                     argument_metadata,
                     symbols,
                     input_rank,
+                    component_name=inf["name"],
+                    position=pos,
                 )
             arg_list.append(arg)
             pos += 1
@@ -569,15 +680,23 @@ def _parse_arg(
                     named_metadata = inf["arg"]["named"][key]
                     if not _matches_argument_value(value, named_metadata):
                         _raise_chained_expression(value, named_metadata)
+                        _raise_value_count(value, named_metadata, inf["name"], pos)
                         raise ArgumentError(
                             f"Invalid named argument '{key}={value}' for '{inf['name']}'. "
                             f"Expected format: {named_metadata['value']}."
+                        )
+                    if named_metadata["key"] in arg_dict:
+                        raise ArgumentError(
+                            f"Duplicate named argument '{key}' at position "
+                            f"{pos} for '{inf['name']}'."
                         )
                     parsed_value = _parse_argument_value(
                         value,
                         named_metadata,
                         symbols,
                         input_rank,
+                        component_name=inf["name"],
+                        position=pos,
                     )
                     arg_dict[named_metadata["key"]] = parsed_value
                 else:

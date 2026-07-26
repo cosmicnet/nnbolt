@@ -153,7 +153,7 @@ def _average_pool_options_model() -> nn.Sequential:
         ("L[64]AreL[o]", 10, 1, _linear_hidden_model, (10,), (2, 1)),
         (
             "C[32,k=3,p=1]BAreC[32,k=3,p=1]BArePm[k=2]"
-            "C[64,k=3,p=1]BArePq[1]FL[128]AreD[p=0.5]L[o]",
+            "C[64,k=3,p=1]BArePqa[1]FL[128]AreD[p=0.5]L[o]",
             (3, 32, 32),
             10,
             _image_model,
@@ -169,7 +169,7 @@ def _average_pool_options_model() -> nn.Sequential:
             (2, 4),
         ),
         (
-            "C[8,k=3,p=1]BArePq[2]FL[o]",
+            "C[8,k=3,p=1]BArePqa[2]FL[o]",
             (2, 8, 8, 8),
             3,
             _volumetric_model,

@@ -60,7 +60,8 @@ def test_parse_component_rejects_unknown_optional_enum() -> None:
         (
             "X[d]",
             "Unrecognized component 'X' at position 1. Valid components are: "
-            "['L', 'B', 'A', 'D', 'C', 'P', 'F']. Input so far: 'X'",
+            "['L', 'B', 'A', 'D', 'C', 'P', 'F', 'T', 'U', 'N', 'E', 'Z', "
+            "'S', 'K', 'I']. Input so far: 'X'",
         ),
         (
             "l[o]",
@@ -77,7 +78,8 @@ def test_parse_component_rejects_unknown_optional_enum() -> None:
             "Unrecognized enum string 'xx' for component 'A' at position 3. Valid "
             "enums are: ['re', 'lr', 'ge', 'el', 'se', 'pr', 'si', 'ta', 'ss', "
             "'hs', 'ts', 'sw', 'mi', 'sp', 'sn', 'ht', 'hw', 'hg', 'lg', 'ce', "
-            "'rr', 'rs', 'sm', 'lm']. Input so far: 'Axx'",
+            "'rr', 'rs', 'sm', 'lm', 'gl', 'th', 'smi', 'sx']. "
+            "Input so far: 'Axx'",
         ),
         (
             "A",
@@ -99,6 +101,22 @@ def test_parse_component_rejects_unknown_optional_enum() -> None:
             "L[d",
             "Opening '[' at position 3 does not have a matching closing ']'. "
             "Input so far: 'L[d'",
+        ),
+        (
+            "L[o,,b=F]",
+            "Empty argument element at position 2 for 'Linear'; remove the "
+            "extra comma.",
+        ),
+        (
+            "L[4,]",
+            "Empty argument element at position 2 for 'Linear'; remove the "
+            "extra comma.",
+        ),
+        ("L[4,b=T,b=F]", "Duplicate named argument 'b' at position 3 for 'Linear'."),
+        (
+            "L[d/100]",
+            "Size value 'd/100' at position 1 for 'Linear' resolves to 0; "
+            "sizes must be at least 1.",
         ),
     ],
 )

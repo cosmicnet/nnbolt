@@ -105,7 +105,7 @@ def test_builds_new_activation_named_arguments(
         ("Asm[d=-1.5]", "d=-1.5"),
     ],
 )
-def test_new_activation_regexes_reject_invalid_values(
+def test_activation_regexes_reject_invalid_values(
     nnstring: str,
     argument: str,
 ) -> None:
@@ -130,6 +130,8 @@ def test_activation_metadata_has_no_minimum_torch_version() -> None:
         ("L[d*2]", 128),
         ("L[d*0.5]", 32),
         ("L[d*1.2]", 76),
+        ("L[d/o]", 6),
+        ("L[o*o]", 100),
         ("L[d*10]", 640),
         ("L[d*0.125]", 8),
     ],
@@ -318,9 +320,9 @@ def test_convolution_family_follows_rank(
         ("Pa[k=2]", (3, 16), nn.AvgPool1d),
         ("Pa[k=2]", (3, 16, 16), nn.AvgPool2d),
         ("Pa[k=2]", (3, 8, 8, 8), nn.AvgPool3d),
-        ("Pq[2]", (3, 16), nn.AdaptiveAvgPool1d),
-        ("Pq[2]", (3, 16, 16), nn.AdaptiveAvgPool2d),
-        ("Pq[2]", (3, 8, 8, 8), nn.AdaptiveAvgPool3d),
+        ("Pqa[2]", (3, 16), nn.AdaptiveAvgPool1d),
+        ("Pqa[2]", (3, 16, 16), nn.AdaptiveAvgPool2d),
+        ("Pqa[2]", (3, 8, 8, 8), nn.AdaptiveAvgPool3d),
     ],
 )
 def test_pooling_family_follows_rank(
@@ -495,7 +497,7 @@ def test_convolution_scales_original_input_channels(
 
 def test_adaptive_pool_requires_positional_target() -> None:
     with pytest.raises(ParseError, match="Missing required arguments"):
-        build("Pq", (4, 12), 2)
+        build("Pqa", (4, 12), 2)
 
 
 def test_d_symbol_builds_after_flattening_shaped_input() -> None:
@@ -534,7 +536,7 @@ def test_convolution_padding_codes_reject_invalid_forms(
 
 def test_describe_uses_rank_resolved_family_names() -> None:
     description = describe(
-        "C[4,k=3,p=1]BPm[k=2]DsPq[1]F",
+        "C[4,k=3,p=1]BPm[k=2]DsPqa[1]F",
         (2, 8, 8),
         2,
     )

@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from typing import cast
 
 from .errors import ParamsError, ParseError
+from .metadata import bolt_meta
 from .parser import parse_component
 
 DEFAULT_MAX_BLOCKS: int | None = None
@@ -24,6 +25,7 @@ DEFAULT_LINEAR_ORDER = "LBAD"
 DEFAULT_CONV_ORDER = "CBAPD"
 
 _ANCHORS = frozenset("LC")
+_MODIFIERS = frozenset("BAPD")
 _LINEAR_LETTERS = frozenset("LBAD")
 _CONV_LETTERS = frozenset("CBAPD")
 _NOTATION_KEY = re.compile(r"([LCBAPD])(\d+)")
@@ -160,6 +162,10 @@ def to_params(nnstring: str) -> dict[str, str]:
     for position, component in enumerate(components):
         component_type = cast(str, component["type"])
         if component_type == "F":
+            if component.get("enum") or component.get("arg"):
+                raise ParamsError(
+                    "Only bare flatten F can be represented by parameter blocks"
+                )
             next_type = (
                 cast(str, components[position + 1]["type"])
                 if position + 1 < len(components)
@@ -171,6 +177,17 @@ def to_params(nnstring: str) -> dict[str, str]:
                 )
             has_boundary_flatten = True
             continue
+
+        if component_type == "B" and component.get("enum"):
+            raise ParamsError(
+                "Enum-coded batch normalization cannot be represented by "
+                "parameter blocks"
+            )
+
+        if component_type not in _ANCHORS | _MODIFIERS:
+            raise ParamsError(
+                f"Component {component_type} cannot be represented by parameter blocks"
+            )
 
         if component_type in _ANCHORS:
             if (
@@ -391,7 +408,8 @@ def _emit_component(component_type: str, value: str) -> str:
     if component_type == "P":
         enum, separator, arguments = value.partition(",")
         return f"P{enum}{f'[{arguments}]' if separator else ''}"
-    if component_type == "D" and value.split(",", 1)[0] == "s":
+    dropout_enums = bolt_meta["D"]["enum"]
+    if component_type == "D" and value.split(",", 1)[0] in dropout_enums:
         enum, separator, arguments = value.partition(",")
         return f"D{enum}{f'[{arguments}]' if separator else ''}"
     return f"{component_type}[{value}]"
