@@ -59,12 +59,19 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 
 ## Docstrings — NumPyDoc
 
-- Every public module, class, function, and method has a docstring. First line:
-  one-sentence imperative summary ("Split a dataset...", not "Splits..."). Module
-  docstrings list the module's public exports with one-line summaries.
+- Every module, class, function, and method — public or private — has a
+  docstring. First line: one-sentence imperative summary ("Split a dataset...",
+  not "Splits..."). Module docstrings list the module's public exports with
+  one-line summaries.
+- A docstring is complete, not just present: every parameter, attribute,
+  return value, yield, and raised exception appears in its section. A class
+  docstring documents its constructor parameters under `Parameters` and its
+  instance attributes under `Attributes`; `__init__` itself then carries no
+  docstring. A bare one-line class docstring is complete only for a class with
+  no constructor parameters and no attributes worth naming.
 - NumPyDoc format, sections in this order (omit empty ones):
-  `Parameters`, `Returns`, `Yields`, `Raises`, `See Also`, `Notes`, `References`,
-  `Examples`.
+  `Parameters`, `Attributes`, `Returns`, `Yields`, `Raises`, `See Also`,
+  `Notes`, `References`, `Examples`.
 - Skeleton:
 
   ```python

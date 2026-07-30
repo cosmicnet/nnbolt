@@ -9,22 +9,31 @@ import logging
 import torch.nn as nn
 
 from .errors import BuildError
-from .parser import parse_component
-from .shapes import _normalize_input_shape, resolve_components
+from .validation import _resolve_architecture
+
+__all__ = ["build"]
 
 _logger = logging.getLogger(__name__)
 
 
-def build(nnstring: str, d: int | tuple[int, ...], o: int) -> nn.Sequential:
+def build(
+    nnstring: str,
+    *,
+    input_dim: int | None = None,
+    input_shape: tuple[int, ...] | None = None,
+    output_dim: int,
+) -> nn.Sequential:
     """Build a sequential PyTorch model from an architecture string.
 
     Parameters
     ----------
     nnstring : str
         NNBOLT neural-network architecture string.
-    d : int or tuple[int, ...]
-        Input sample shape. An integer represents a rank-1 input width.
-    o : int
+    input_dim : int or None, optional
+        Rank-1 input width. Exactly one input argument must be provided.
+    input_shape : tuple[int, ...] or None, optional
+        Input sample shape. Exactly one input argument must be provided.
+    output_dim : int
         Output width bound to the ``o`` notation symbol.
 
     Returns
@@ -41,10 +50,15 @@ def build(nnstring: str, d: int | tuple[int, ...], o: int) -> nn.Sequential:
     BuildError
         If the requested PyTorch layer is unavailable.
     """
-    com_list = parse_component(nnstring)
-    _logger.debug("%s", com_list)
+    components, resolved_components = _resolve_architecture(
+        nnstring,
+        input_dim=input_dim,
+        input_shape=input_shape,
+        output_dim=output_dim,
+    )
+    _logger.debug("%s", components)
     seq_list = []
-    for component in resolve_components(com_list, _normalize_input_shape(d), o):
+    for component in resolved_components:
         _logger.debug("%s %s", component.args, component.kwargs)
 
         torch_name = component.torch_name

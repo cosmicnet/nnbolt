@@ -40,7 +40,7 @@ def test_rank_selected_component_families_build(
     shape: tuple[int, ...],
     layer_type: type[nn.Module],
 ) -> None:
-    assert isinstance(build(nnstring, shape, 2)[0], layer_type)
+    assert isinstance(build(nnstring, input_shape=shape, output_dim=2)[0], layer_type)
 
 
 @pytest.mark.parametrize(
@@ -64,7 +64,7 @@ def test_padding_families_build_for_every_spatial_rank(
 ) -> None:
     nnstring = f"Z{code}[1" + (",v=-0.5" if code == "f" else "") + "]"
     shape = (3, *((6,) * spatial_rank))
-    assert isinstance(build(nnstring, shape, 2)[0], layer_type)
+    assert isinstance(build(nnstring, input_shape=shape, output_dim=2)[0], layer_type)
 
 
 def _transposed_convolution_model() -> nn.Sequential:
@@ -149,7 +149,7 @@ def test_parameterized_families_match_hand_written_pytorch(
     expected_output_shape: tuple[int, ...],
 ) -> None:
     require_rms_norm(nnstring)
-    model = build(nnstring, input_dimensions, 2)
+    model = build(nnstring, input_shape=input_dimensions, output_dim=2)
     expected_model = expected_factory()
 
     assert [type(layer) for layer in model] == [type(layer) for layer in expected_model]
@@ -312,7 +312,7 @@ def test_shape_changing_families_forward(
     expected_shape: tuple[int, ...],
     expected_factory: Callable[[], nn.Module],
 ) -> None:
-    model = build(nnstring, shape, 2)
+    model = build(nnstring, input_shape=shape, output_dim=2)
     expected = expected_factory()
 
     assert type(model[0]) is type(expected)
@@ -324,7 +324,11 @@ def test_shape_changing_families_forward(
 
 
 def test_embedding_matches_hand_written_module_and_integer_forward() -> None:
-    model = build("E[d,v=20,i=0,x=3.0,n=1.0,q=T,s=F]", (5,), 2)
+    model = build(
+        "E[d,v=20,i=0,x=3.0,n=1.0,q=T,s=F]",
+        input_shape=(5,),
+        output_dim=2,
+    )
     expected = nn.Embedding(
         20,
         5,
@@ -347,17 +351,25 @@ def test_embedding_rejects_out_of_vocabulary_padding_index(
     padding_index: str,
 ) -> None:
     with pytest.raises(ArgumentError, match="outside the vocabulary bounds"):
-        build(f"E[8,v=10,i={padding_index}]", (5,), 2)
+        build(
+            f"E[8,v=10,i={padding_index}]",
+            input_shape=(5,),
+            output_dim=2,
+        )
 
 
 def test_embedding_accepts_boundary_negative_padding_index() -> None:
-    model = build("E[8,v=10,i=-10]", (5,), 2)
+    model = build("E[8,v=10,i=-10]", input_shape=(5,), output_dim=2)
 
     assert model(torch.ones((2, 5), dtype=torch.long)).shape == (2, 5, 8)
 
 
 def test_sync_batch_norm_forwards_without_distributed_setup() -> None:
-    model = build("Bs[e=0.001,m=0.2,a=T,t=T]", (4, 3, 3), 2)
+    model = build(
+        "Bs[e=0.001,m=0.2,a=T,t=T]",
+        input_shape=(4, 3, 3),
+        output_dim=2,
+    )
     expected = nn.SyncBatchNorm(
         4,
         eps=0.001,
@@ -374,14 +386,14 @@ def test_sync_batch_norm_forwards_without_distributed_setup() -> None:
 
 
 def test_group_norm_accepts_rank_one_samples() -> None:
-    model = build("Ngr[2]", (4,), 2)
+    model = build("Ngr[2]", input_shape=(4,), output_dim=2)
 
     assert model(torch.ones((2, 4))).shape == (2, 4)
 
 
 @pytest.mark.parametrize("nnstring", ["Asm[d=0]", "Alm[d=0]", "Asmi[d=0]"])
 def test_sample_dimension_zero_skips_the_batch_axis(nnstring: str) -> None:
-    assert build(nnstring, (4, 5), 2)[0].dim == 1
+    assert build(nnstring, input_shape=(4, 5), output_dim=2)[0].dim == 1
 
 
 @pytest.mark.parametrize(
@@ -523,7 +535,7 @@ def test_arguments_land_on_backend_modules(
     attributes: dict[str, object],
 ) -> None:
     require_rms_norm(nnstring)
-    layer = build(nnstring, shape, 2)[0]
+    layer = build(nnstring, input_shape=shape, output_dim=2)[0]
 
     for attribute, expected in attributes.items():
         assert getattr(layer, attribute) == expected
@@ -603,12 +615,15 @@ def test_arguments_land_on_backend_modules(
 )
 def test_component_validations_raise_argument_error(
     nnstring: str,
-    shape: tuple[int, ...],
+    shape: int | tuple[int, ...],
     message: str,
 ) -> None:
     architecture = f"I{nnstring}" if nnstring.startswith("E") else nnstring
     with pytest.raises(ArgumentError, match=message):
-        build(architecture, shape, 2)
+        if isinstance(shape, int):
+            build(architecture, input_dim=shape, output_dim=2)
+        else:
+            build(architecture, input_shape=shape, output_dim=2)
 
 
 def test_backend_keyword_version_fallback_wraps_only_unexpected_keywords(
@@ -621,7 +636,7 @@ def test_backend_keyword_version_fallback_wraps_only_unexpected_keywords(
 
     monkeypatch.setattr(nn, "LayerNorm", UnexpectedKeyword)
     with pytest.raises(BuildError, match="argument requires a newer torch"):
-        build("Nla[b=F]", (3, 4), 2)
+        build("Nla[b=F]", input_shape=(3, 4), output_dim=2)
 
 
 def test_backend_non_keyword_type_error_is_not_reclassified(
@@ -634,7 +649,7 @@ def test_backend_non_keyword_type_error_is_not_reclassified(
 
     monkeypatch.setattr(nn, "LayerNorm", OtherTypeError)
     with pytest.raises(TypeError, match="different constructor failure"):
-        build("Nla", (3, 4), 2)
+        build("Nla", input_shape=(3, 4), output_dim=2)
 
 
 def test_rms_norm_declares_its_backend_floor() -> None:

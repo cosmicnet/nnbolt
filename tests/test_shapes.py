@@ -2,12 +2,12 @@
 
 import pytest
 
-from nnbolt import ArgumentError, bolt_meta, parse_component
+from nnbolt import ArgumentError, bolt_meta, parse
 from nnbolt.shapes import resolve_components
 
 
 def test_resolves_rank_one_linear_chain() -> None:
-    components = list(resolve_components(parse_component("L[d*2]AreL[o]"), (4,), 2))
+    components = list(resolve_components(parse("L[d*2]AreL[o]"), (4,), 2))
 
     assert [component.args for component in components] == [(4, 8), (), (8, 2)]
     assert [component.input_shape for component in components] == [(4,), (8,), (8,)]
@@ -15,9 +15,7 @@ def test_resolves_rank_one_linear_chain() -> None:
 
 
 def test_size_and_preserving_rules_keep_running_shape() -> None:
-    components = list(
-        resolve_components(parse_component("B[e=0.001]D[p=0.2]Are"), (3, 5), 2)
-    )
+    components = list(resolve_components(parse("B[e=0.001]D[p=0.2]Are"), (3, 5), 2))
 
     assert components[0].args == (3,)
     assert components[0].kwargs == {"eps": 0.001}
@@ -30,7 +28,7 @@ def test_size_and_preserving_rules_keep_running_shape() -> None:
 
 @pytest.mark.parametrize("shape", [(3, 5), (3, 5, 7)])
 def test_preserving_rules_carry_higher_rank_shapes(shape: tuple[int, ...]) -> None:
-    components = list(resolve_components(parse_component("DAta"), shape, 2))
+    components = list(resolve_components(parse("DAta"), shape, 2))
 
     assert all(component.input_shape == shape for component in components)
     assert all(component.output_shape == shape for component in components)
@@ -45,11 +43,11 @@ def test_linear_rejects_higher_rank_shape(shape: tuple[int, ...]) -> None:
             rf"received rank {len(shape)}"
         ),
     ):
-        list(resolve_components(parse_component("L[4]"), shape, 2))
+        list(resolve_components(parse("L[4]"), shape, 2))
 
 
 def test_shaped_input_d_expression_resolves_after_flatten() -> None:
-    components = list(resolve_components(parse_component("FL[d*2]"), (3, 5), 2))
+    components = list(resolve_components(parse("FL[d*2]"), (3, 5), 2))
 
     assert components[1].args == (15, 30)
     assert components[1].output_shape == (30,)
@@ -57,7 +55,7 @@ def test_shaped_input_d_expression_resolves_after_flatten() -> None:
 
 def test_resolver_rejects_empty_input_shape() -> None:
     with pytest.raises(ArgumentError, match="Input shape must contain"):
-        list(resolve_components(parse_component("D"), (), 2))
+        list(resolve_components(parse("D"), (), 2))
 
 
 @pytest.mark.parametrize("input_shape", [(0,), (-5,), (3, 0, 8)])
@@ -65,13 +63,13 @@ def test_resolver_rejects_nonpositive_input_dimensions(
     input_shape: tuple[int, ...],
 ) -> None:
     with pytest.raises(ArgumentError, match="only positive sizes"):
-        list(resolve_components(parse_component("D"), input_shape, 2))
+        list(resolve_components(parse("D"), input_shape, 2))
 
 
 @pytest.mark.parametrize("output_width", [0, -3])
 def test_resolver_rejects_nonpositive_output_width(output_width: int) -> None:
     with pytest.raises(ArgumentError, match="Output width must be at least 1"):
-        list(resolve_components(parse_component("D"), (4,), output_width))
+        list(resolve_components(parse("D"), (4,), output_width))
 
 
 def test_resolver_rejects_unknown_metadata_rule(
@@ -80,7 +78,7 @@ def test_resolver_rejects_unknown_metadata_rule(
     monkeypatch.setitem(bolt_meta["D"], "shape_rule", "unknown")
 
     with pytest.raises(ArgumentError, match="Unknown shape rule 'unknown'"):
-        list(resolve_components(parse_component("D"), (3,), 2))
+        list(resolve_components(parse("D"), (3,), 2))
 
 
 @pytest.mark.parametrize(
@@ -98,7 +96,7 @@ def test_spatial_rules_propagate_shapes(
     shape: tuple[int, ...],
     expected_shape: tuple[int, ...],
 ) -> None:
-    component = next(resolve_components(parse_component(nnstring), shape, 2))
+    component = next(resolve_components(parse(nnstring), shape, 2))
 
     assert component.output_shape == expected_shape
 
@@ -114,7 +112,7 @@ def test_convolution_dilation_propagates_spatial_shape(
     nnstring: str,
     expected_shape: tuple[int, ...],
 ) -> None:
-    component = next(resolve_components(parse_component(nnstring), (3, 11, 13), 2))
+    component = next(resolve_components(parse(nnstring), (3, 11, 13), 2))
 
     assert component.output_shape == expected_shape
 
@@ -129,7 +127,7 @@ def test_pool_ceil_mode_selects_floor_or_ceiling(
 ) -> None:
     component = next(
         resolve_components(
-            parse_component(f"Pm[k=2,s=2,c={ceil_mode}]"),
+            parse(f"Pm[k=2,s=2,c={ceil_mode}]"),
             (3, 5),
             2,
         )
@@ -142,7 +140,7 @@ def test_pool_ceil_mode_selects_floor_or_ceiling(
 def test_pool_ceil_mode_drops_window_starting_in_right_padding(pool: str) -> None:
     component = next(
         resolve_components(
-            parse_component(f"{pool}[k=2,s=2,p=1,c=T]"),
+            parse(f"{pool}[k=2,s=2,p=1,c=T]"),
             (3, 5),
             2,
         )
@@ -154,7 +152,7 @@ def test_pool_ceil_mode_drops_window_starting_in_right_padding(pool: str) -> Non
 def test_dilated_max_pool_ceil_mode_propagates_shape() -> None:
     component = next(
         resolve_components(
-            parse_component("Pm[k=3,s=2,d=2,c=T]"),
+            parse("Pm[k=3,s=2,d=2,c=T]"),
             (3, 8),
             2,
         )
@@ -166,7 +164,7 @@ def test_dilated_max_pool_ceil_mode_propagates_shape() -> None:
 def test_same_padding_preserves_every_spatial_dimension() -> None:
     component = next(
         resolve_components(
-            parse_component("C[4,k=3:5,d=2:1,p=s]"),
+            parse("C[4,k=3:5,d=2:1,p=s]"),
             (3, 11, 13),
             2,
         )
@@ -179,7 +177,7 @@ def test_valid_padding_matches_explicit_zero_padding() -> None:
     components = [
         next(
             resolve_components(
-                parse_component(nnstring),
+                parse(nnstring),
                 (3, 11, 13),
                 2,
             )
@@ -193,7 +191,7 @@ def test_valid_padding_matches_explicit_zero_padding() -> None:
 def test_convolution_resolves_constructor_arguments() -> None:
     component = next(
         resolve_components(
-            parse_component("C[6,k=3,s=2,p=1,g=2]"),
+            parse("C[6,k=3,s=2,p=1,g=2]"),
             (4, 12),
             2,
         )
@@ -221,7 +219,7 @@ def test_convolution_resolves_constructor_arguments() -> None:
 def test_flatten_collapses_every_rank(
     shape: tuple[int, ...], expected_shape: tuple[int, ...]
 ) -> None:
-    component = next(resolve_components(parse_component("F"), shape, 2))
+    component = next(resolve_components(parse("F"), shape, 2))
 
     assert component.args == ()
     assert component.kwargs == {}
@@ -234,7 +232,7 @@ def test_spatial_arithmetic_rejects_dimension_collapse() -> None:
         "stride=1, padding=0 gives output=0"
     )
     with pytest.raises(ArgumentError, match=message):
-        list(resolve_components(parse_component("C[4,k=3]"), (3, 2, 5), 2))
+        list(resolve_components(parse("C[4,k=3]"), (3, 2, 5), 2))
 
 
 def test_dilation_contribution_can_collapse_spatial_dimension() -> None:
@@ -244,7 +242,7 @@ def test_dilation_contribution_can_collapse_spatial_dimension() -> None:
     )
 
     with pytest.raises(ArgumentError, match=message):
-        list(resolve_components(parse_component("C[4,k=3,d=2]"), (3, 4), 2))
+        list(resolve_components(parse("C[4,k=3,d=2]"), (3, 4), 2))
 
 
 @pytest.mark.parametrize(
@@ -270,7 +268,7 @@ def test_geometry_value_count_matches_spatial_rank(
     message = rf"argument '{argument_name}' has 3 values; spatial rank is 2"
 
     with pytest.raises(ArgumentError, match=message):
-        list(resolve_components(parse_component(nnstring), (3, 8, 9), 2))
+        list(resolve_components(parse(nnstring), (3, 8, 9), 2))
 
 
 @pytest.mark.parametrize("stride", ["2", "1:2"])
@@ -278,7 +276,7 @@ def test_same_padding_requires_unit_stride(stride: str) -> None:
     with pytest.raises(ArgumentError, match="padding='same' requires stride 1"):
         list(
             resolve_components(
-                parse_component(f"C[4,k=3,p=s,s={stride}]"),
+                parse(f"C[4,k=3,p=s,s={stride}]"),
                 (3, 8, 9),
                 2,
             )
@@ -288,7 +286,7 @@ def test_same_padding_requires_unit_stride(stride: str) -> None:
 @pytest.mark.parametrize("nnstring", ["C[4]", "Pm", "Pa"])
 def test_spatial_components_require_kernel_size(nnstring: str) -> None:
     with pytest.raises(ArgumentError, match="required named argument 'k'"):
-        list(resolve_components(parse_component(nnstring), (3, 8), 2))
+        list(resolve_components(parse(nnstring), (3, 8), 2))
 
 
 @pytest.mark.parametrize(
@@ -297,12 +295,12 @@ def test_spatial_components_require_kernel_size(nnstring: str) -> None:
 )
 def test_spatial_components_reject_rank_one(nnstring: str) -> None:
     with pytest.raises(ArgumentError, match="requires a spatial shape"):
-        list(resolve_components(parse_component(nnstring), (8,), 2))
+        list(resolve_components(parse(nnstring), (8,), 2))
 
 
 def test_rank_keyed_family_rejects_unsupported_high_rank() -> None:
     with pytest.raises(ArgumentError, match=r"does not support rank 5"):
-        list(resolve_components(parse_component("B"), (2, 3, 4, 5, 6), 2))
+        list(resolve_components(parse("B"), (2, 3, 4, 5, 6), 2))
 
 
 @pytest.mark.parametrize(
@@ -313,7 +311,7 @@ def test_d_symbol_uses_original_shaped_input_after_flattening(
     nnstring: str,
     expected_width: int,
 ) -> None:
-    components = list(resolve_components(parse_component(nnstring), (3, 4), 2))
+    components = list(resolve_components(parse(nnstring), (3, 4), 2))
 
     assert components[1].args == (12, expected_width)
     assert components[1].output_shape == (expected_width,)
@@ -337,7 +335,7 @@ def test_unavailable_input_symbols_report_required_rank(
     message = f"Symbol '{symbol}' requires input rank {minimum_rank} or greater"
 
     with pytest.raises(ArgumentError, match=message):
-        list(resolve_components(parse_component(nnstring), shape, 2))
+        list(resolve_components(parse(nnstring), shape, 2))
 
 
 @pytest.mark.parametrize(
@@ -357,7 +355,7 @@ def test_per_dimension_target_count_matches_spatial_rank(
     message = rf"has {value_count} values; spatial rank is {spatial_rank}"
 
     with pytest.raises(ArgumentError, match=message):
-        list(resolve_components(parse_component(nnstring), shape, 2))
+        list(resolve_components(parse(nnstring), shape, 2))
 
 
 @pytest.mark.parametrize(
@@ -376,7 +374,7 @@ def test_adaptive_pool_resolves_per_dimension_targets(
     expected_args: tuple[object, ...],
     expected_shape: tuple[int, ...],
 ) -> None:
-    component = next(resolve_components(parse_component(nnstring), (3, 16, 20), 2))
+    component = next(resolve_components(parse(nnstring), (3, 16, 20), 2))
 
     assert component.args == expected_args
     assert component.output_shape == expected_shape

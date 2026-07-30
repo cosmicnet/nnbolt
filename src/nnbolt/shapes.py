@@ -12,13 +12,17 @@ from math import prod
 from typing import Any, TypeAlias, cast
 
 from .errors import ArgumentError
-from .parser import _component_metadata, _parse_arg
+from .parser import (
+    ParsedComponent,
+    _component_metadata,
+    _parse_arg,
+    _ParsedComponents,
+)
 
 __all__ = ["ResolvedComponent", "resolve_components"]
 
 PerDimensionValue: TypeAlias = tuple[int | float | None, ...]
 ArgumentValue: TypeAlias = bool | int | float | str | None | PerDimensionValue
-ParsedComponent: TypeAlias = dict[str, str | dict[str, str]]
 Shape: TypeAlias = tuple[int, ...]
 SymbolBindings: TypeAlias = dict[str, int]
 ComponentMetadata: TypeAlias = dict[str, Any]
@@ -1891,24 +1895,6 @@ def _validate_argument_ranks(
             )
 
 
-def _normalize_input_shape(input_dimensions: int | Shape) -> Shape:
-    """Normalize a scalar width or shaped input to a sample-shape tuple.
-
-    Parameters
-    ----------
-    input_dimensions : int or tuple[int, ...]
-        Scalar input width or shape excluding the batch dimension.
-
-    Returns
-    -------
-    tuple[int, ...]
-        Normalized sample shape.
-    """
-    if isinstance(input_dimensions, int):
-        return (input_dimensions,)
-    return input_dimensions
-
-
 def _input_symbols(input_shape: Shape, output_width: int) -> SymbolBindings:
     """Bind notation symbols to the original input and requested output.
 
@@ -1933,6 +1919,35 @@ def _input_symbols(input_shape: Shape, output_width: int) -> SymbolBindings:
     return symbols
 
 
+def _located_argument_error(
+    error: ArgumentError,
+    components: list[ParsedComponent],
+    position: int,
+) -> ArgumentError:
+    """Add a parsed component's character location to an argument error.
+
+    Parameters
+    ----------
+    error : ArgumentError
+        Error raised while resolving the component.
+    components : list[dict]
+        Parsed architecture components carrying private source spans.
+    position : int
+        Zero-based component position in the parsed list.
+
+    Returns
+    -------
+    ArgumentError
+        Error with the component start and scanned input prefix.
+    """
+    parsed_components = cast(_ParsedComponents, components)
+    span = parsed_components.spans[position]
+    return ArgumentError(
+        f"{error} Component starts at position {span.start}. "
+        f"Input so far: '{parsed_components.nnstring[: span.end]}'"
+    )
+
+
 def resolve_components(
     components: list[ParsedComponent],
     input_shape: Shape,
@@ -1943,7 +1958,7 @@ def resolve_components(
     Parameters
     ----------
     components : list[dict[str, str or dict[str, str]]]
-        Components returned by :func:`nnbolt.parse_component`.
+        Components returned by :func:`nnbolt.parse`.
     input_shape : tuple[int, ...]
         Shape of one input sample, excluding its batch dimension.
     output_width : int
@@ -1977,40 +1992,43 @@ def resolve_components(
     # updates the independent running shape.
     symbols = _input_symbols(input_shape, output_width)
     for position, component in enumerate(components):
-        # Enum metadata overrides letter-level fields while inheriting everything
-        # it does not replace, keeping the resolution loop component-agnostic.
-        metadata = cast(ComponentMetadata, _component_metadata(component))
-        if metadata.get("first_only") and position != 0:
-            raise ArgumentError(
-                f"Component '{metadata['name']}' is valid only as the first "
-                "component in an architecture."
-            )
-        rule_name = cast(str, metadata["shape_rule"])
         try:
-            rule = _SHAPE_RULES[rule_name]
-        except KeyError as error:
-            raise ArgumentError(f"Unknown shape rule '{rule_name}'.") from error
+            # Enum metadata overrides letter-level fields while inheriting everything
+            # it does not replace, keeping the resolution loop component-agnostic.
+            metadata = cast(ComponentMetadata, _component_metadata(component))
+            if metadata.get("first_only") and position != 0:
+                raise ArgumentError(
+                    f"Component '{metadata['name']}' is valid only as the first "
+                    "component in an architecture."
+                )
+            rule_name = cast(str, metadata["shape_rule"])
+            try:
+                rule = _SHAPE_RULES[rule_name]
+            except KeyError as error:
+                raise ArgumentError(f"Unknown shape rule '{rule_name}'.") from error
 
-        # Save the entering shape before the rule replaces the running shape;
-        # resolved components report both sides of the transition.
-        component_input_shape = shape
-        args, kwargs, shape = rule(
-            component,
-            metadata,
-            shape,
-            symbols,
-            input_rank,
-        )
-        torch_name, display_name = _resolved_names(
-            metadata,
-            len(component_input_shape),
-        )
-        _validate_argument_ranks(
-            metadata,
-            kwargs,
-            len(component_input_shape),
-            display_name,
-        )
+            # Save the entering shape before the rule replaces the running shape;
+            # resolved components report both sides of the transition.
+            component_input_shape = shape
+            args, kwargs, shape = rule(
+                component,
+                metadata,
+                shape,
+                symbols,
+                input_rank,
+            )
+            torch_name, display_name = _resolved_names(
+                metadata,
+                len(component_input_shape),
+            )
+            _validate_argument_ranks(
+                metadata,
+                kwargs,
+                len(component_input_shape),
+                display_name,
+            )
+        except ArgumentError as error:
+            raise _located_argument_error(error, components, position) from error
         yield ResolvedComponent(
             metadata=metadata,
             torch_name=torch_name,

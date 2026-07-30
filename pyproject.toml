@@ -42,8 +42,6 @@ disallow_untyped_defs = true
 [[tool.mypy.overrides]]
 module = [
     "nnbolt.metadata",
-    "nnbolt.parser",
-    "nnbolt.torch_builder",
 ]
 # Remove these legacy-module relaxations during the WO-12 strictness ratchet.
 disallow_untyped_defs = false

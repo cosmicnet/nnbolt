@@ -1,17 +1,21 @@
 """Parse and describe NNBOLT architecture strings.
 
-parse_component
+parse
     Break an architecture string into component dictionaries.
-parse_arg
-    Parse and validate a component's arguments.
 describe
     Generate a verbose architecture description.
 """
 
 import re
+from dataclasses import dataclass
+from typing import cast
 
 from .errors import ArgumentError, ParseError
 from .metadata import bolt_meta
+
+__all__ = ["describe", "parse"]
+
+ParsedComponent = dict[str, str | dict[str, str]]
 
 _RESERVED_COMPONENT_CHARACTERS = frozenset("()0123456789")
 _SYMBOLS = frozenset(("c", "d", "o", "s1", "s2", "s3"))
@@ -25,23 +29,59 @@ _DIVISION_EXPRESSION = re.compile(
     rf"(?P<base>{_SIZE_BASE_PATTERN})/(?P<operand>{_SYMBOL_PATTERN}|[1-9]\d*)"
 )
 
-# Example BOLT strings
-# L[o,b=T]
-# L[d]AreL[o]
-# L[d]AreL[d]AreL[o]
-# L[d]D[p=0.5]AreL[o]
-# L[d]D[p=0.5]AreL[d]D[p=0.5]L[o]
-# L[d*1.2]D[p=0.5]AreL[d*0.8]D[p=0.5]AreL[o]
 
-# With BatchNorm (size automatically inferred from the running shape):
-# L[d]BAreL[o]
-# L[d]B[a=T]AreL[d]B[a=T]AreL[o]
-# L[d]BD[p=0.5]AreL[o]
-# L[d*1.2]BAreL[d*0.8]BAreL[o]
-# L[d]B[e=0.001,m=0.1]AreL[o]
+@dataclass(frozen=True)
+class _ComponentSpan:
+    """Store a component's one-based inclusive character span.
+
+    Attributes
+    ----------
+    start : int
+        One-based position of the component's first character.
+    end : int
+        One-based position of the component's last character.
+    """
+
+    start: int
+    end: int
 
 
-def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
+class _ParsedComponents(list[ParsedComponent]):
+    """Store parsed component dictionaries with their source locations.
+
+    The list content is the public parse result. The extra attributes stay
+    private to the package so resolution errors can report where a failing
+    component sits in the original string.
+
+    Parameters
+    ----------
+    components : list[dict[str, str or dict[str, str]]]
+        Parsed component dictionaries in architecture order.
+    spans : list[_ComponentSpan]
+        One character span per component, aligned by list index.
+    nnstring : str
+        Complete architecture string the components were parsed from.
+
+    Attributes
+    ----------
+    spans : tuple[_ComponentSpan, ...]
+        One character span per component, aligned by list index.
+    nnstring : str
+        Complete architecture string the components were parsed from.
+    """
+
+    def __init__(
+        self,
+        components: list[ParsedComponent],
+        spans: list[_ComponentSpan],
+        nnstring: str,
+    ) -> None:
+        super().__init__(components)
+        self.spans = tuple(spans)
+        self.nnstring = nnstring
+
+
+def parse(nnstring: str) -> list[ParsedComponent]:
     """Break an architecture string into component dictionaries.
 
     Parameters
@@ -59,9 +99,9 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
     ParseError
         If component syntax is invalid, incomplete, or reserved.
     """
-    com_list = []
+    components: list[ParsedComponent] = []
+    spans: list[_ComponentSpan] = []
     nniter = iter(nnstring)
-    this_com = ""
     next_char = ""
     i = 0
     while True:
@@ -69,13 +109,14 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
         char = next_char or next(nniter, "")
         if char == "":
             break
+        component_start = i
         next_char = next(nniter, "")
 
         if char in _RESERVED_COMPONENT_CHARACTERS:
             raise _reserved_syntax_error(char, i, nnstring)
 
         if char.isupper():
-            this_com = {"type": char}
+            this_com: ParsedComponent = {"type": char}
             if char in bolt_meta:
                 inf = bolt_meta[char]
             else:
@@ -142,19 +183,18 @@ def parse_component(nnstring: str) -> list[dict[str, str | dict[str, str]]]:
                     )
                 this_com["arg"] = arg_str
 
-            com_list.append(this_com)
+            components.append(this_com)
+            spans.append(_ComponentSpan(start=component_start, end=i))
         else:
             raise ParseError(
                 f"Invalid character '{char}' at position {i}. Expected an uppercase component identifier. "
                 f"Input so far: '{nnstring[:i]}'"
             )
 
-    return com_list
+    return _ParsedComponents(components, spans, nnstring)
 
 
-def _component_metadata(
-    component: dict[str, str | dict[str, str]],
-) -> dict:
+def _component_metadata(component: ParsedComponent) -> dict:
     """Merge a component's letter metadata with its selected enum metadata.
 
     Parameters
@@ -167,10 +207,12 @@ def _component_metadata(
     dict
         Effective metadata with enum-level fields taking precedence.
     """
-    metadata = bolt_meta[component["type"]]
+    component_type = cast(str, component["type"])
+    metadata = bolt_meta[component_type]
     if "enum" not in component:
         return metadata
-    return {**metadata, **metadata["enum"][component["enum"]]}
+    enum_code = cast(str, component["enum"])
+    return {**metadata, **metadata["enum"][enum_code]}
 
 
 def _reserved_syntax_error(character: str, position: int, nnstring: str) -> ParseError:
@@ -442,7 +484,7 @@ def _parse_argument_value(
     *,
     component_name: str,
     position: int,
-) -> bool | int | float | str | None | tuple[int | None, ...]:
+) -> bool | int | float | str | None | tuple[bool | int | float | str | None, ...]:
     """Parse a scalar or per-dimension value for a backend constructor.
 
     Parameters
@@ -549,39 +591,6 @@ def _raise_value_count(
         )
 
 
-def parse_arg(arg_str: str, inf: dict, d: int, o: int) -> tuple[list, dict]:
-    """Parse and validate arguments for a component.
-
-    Parameters
-    ----------
-    arg_str : str
-        String representation of the component arguments.
-    inf : dict
-        Metadata for the component.
-    d : int
-        Default dimensionality resolved by the ``d`` notation symbol.
-    o : int
-        Output dimensionality resolved by the ``o`` notation symbol.
-
-    Returns
-    -------
-    arg_list, arg_dict : tuple[list, dict]
-        Positional and named arguments for the backend constructor.
-
-    Raises
-    ------
-    ArgumentError
-        If an argument is missing, invalid, unknown, or unexpected.
-    """
-    return _parse_arg(
-        arg_str,
-        inf,
-        {"d": d, "o": o},
-        input_rank=1,
-        position_offset=0,
-    )
-
-
 def _parse_arg(
     arg_str: str,
     inf: dict,
@@ -659,7 +668,7 @@ def _parse_arg(
                     f"Missing argument at position {pos} for '{inf['name']}'."
                 )
             else:
-                arg = _parse_argument_value(
+                parsed_arg = _parse_argument_value(
                     arg,
                     argument_metadata,
                     symbols,
@@ -667,7 +676,7 @@ def _parse_arg(
                     component_name=inf["name"],
                     position=pos,
                 )
-            arg_list.append(arg)
+                arg_list.append(parsed_arg)
             pos += 1
             arg = next(argiter, "")
 
@@ -728,16 +737,24 @@ def _parse_arg(
     return arg_list, arg_dict
 
 
-def describe(nnstring: str, d: int | tuple[int, ...], o: int) -> str:
+def describe(
+    nnstring: str,
+    *,
+    input_dim: int | None = None,
+    input_shape: tuple[int, ...] | None = None,
+    output_dim: int,
+) -> str:
     """Generate a verbose description of an architecture string.
 
     Parameters
     ----------
     nnstring : str
         NNBOLT neural-network architecture string.
-    d : int or tuple[int, ...]
-        Input sample shape. An integer represents a rank-1 input width.
-    o : int
+    input_dim : int or None, optional
+        Rank-1 input width. Exactly one input argument must be provided.
+    input_shape : tuple[int, ...] or None, optional
+        Input sample shape. Exactly one input argument must be provided.
+    output_dim : int
         Output width bound to the ``o`` notation symbol.
 
     Returns
@@ -752,12 +769,17 @@ def describe(nnstring: str, d: int | tuple[int, ...], o: int) -> str:
     ArgumentError
         If a component argument or shape transition is invalid.
     """
-    from .shapes import _normalize_input_shape, resolve_components
+    from .validation import _resolve_architecture
 
-    com_list = parse_component(nnstring)
+    _, resolved_components = _resolve_architecture(
+        nnstring,
+        input_dim=input_dim,
+        input_shape=input_shape,
+        output_dim=output_dim,
+    )
     description = []
 
-    for component in resolve_components(com_list, _normalize_input_shape(d), o):
+    for component in resolved_components:
         layer_desc = component.display_name
 
         if component.args:

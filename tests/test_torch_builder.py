@@ -40,7 +40,7 @@ from nnbolt import ArgumentError, BuildError, ParseError, bolt_meta, build, desc
     ],
 )
 def test_builds_supported_activation(code: str, layer_type: type[nn.Module]) -> None:
-    assert isinstance(build(f"A{code}", 8, 2)[0], layer_type)
+    assert isinstance(build(f"A{code}", input_dim=8, output_dim=2)[0], layer_type)
 
 
 @pytest.mark.parametrize(
@@ -56,11 +56,11 @@ def test_builds_supported_activation(code: str, layer_type: type[nn.Module]) -> 
 def test_builds_activation_named_arguments(
     nnstring: str, attribute: str, expected: object
 ) -> None:
-    assert getattr(build(nnstring, 8, 2)[0], attribute) == expected
+    assert getattr(build(nnstring, input_dim=8, output_dim=2)[0], attribute) == expected
 
 
 def test_leaky_relu_accepts_slope_above_one() -> None:
-    layer = build("Alr[n=2.5]", 8, 2)[0]
+    layer = build("Alr[n=2.5]", input_dim=8, output_dim=2)[0]
 
     assert isinstance(layer, nn.LeakyReLU)
     assert layer.negative_slope == 2.5
@@ -87,7 +87,7 @@ def test_builds_new_activation_named_arguments(
     nnstring: str,
     attributes: dict[str, object],
 ) -> None:
-    layer = build(nnstring, 8, 2)[0]
+    layer = build(nnstring, input_dim=8, output_dim=2)[0]
 
     for attribute, expected in attributes.items():
         actual = getattr(layer, attribute)
@@ -113,7 +113,7 @@ def test_activation_regexes_reject_invalid_values(
         ArgumentError,
         match=rf"Invalid named argument '{re.escape(argument)}'",
     ):
-        build(nnstring, 8, 2)
+        build(nnstring, input_dim=8, output_dim=2)
 
 
 def test_activation_metadata_has_no_minimum_torch_version() -> None:
@@ -137,14 +137,14 @@ def test_activation_metadata_has_no_minimum_torch_version() -> None:
     ],
 )
 def test_linear_widths(nnstring: str, out_features: int) -> None:
-    layer = build(nnstring, 64, 10)[0]
+    layer = build(nnstring, input_dim=64, output_dim=10)[0]
     assert isinstance(layer, nn.Linear)
     assert layer.in_features == 64
     assert layer.out_features == out_features
 
 
 def test_linear_division_uses_exact_floor_semantics() -> None:
-    layer = build("L[d/3]", 9, 2)[0]
+    layer = build("L[d/3]", input_dim=9, output_dim=2)[0]
 
     assert isinstance(layer, nn.Linear)
     assert layer.out_features == 3
@@ -152,7 +152,7 @@ def test_linear_division_uses_exact_floor_semantics() -> None:
 
 @pytest.mark.parametrize(("value", "has_bias"), [("T", True), ("F", False)])
 def test_linear_bias(value: str, has_bias: bool) -> None:
-    layer = build(f"L[o,b={value}]", 64, 10)[0]
+    layer = build(f"L[o,b={value}]", input_dim=64, output_dim=10)[0]
     assert isinstance(layer, nn.Linear)
     assert (layer.bias is not None) is has_bias
 
@@ -167,7 +167,7 @@ def test_linear_bias(value: str, has_bias: bool) -> None:
     ],
 )
 def test_batch_norm_infers_width(nnstring: str, attributes: dict[str, object]) -> None:
-    layer = build(nnstring, 8, 2)[1]
+    layer = build(nnstring, input_dim=8, output_dim=2)[1]
     assert isinstance(layer, nn.BatchNorm1d)
     for attribute, expected in attributes.items():
         assert getattr(layer, attribute) == expected
@@ -180,7 +180,7 @@ def test_batch_norm_infers_width(nnstring: str, attributes: dict[str, object]) -
 def test_dropout_named_arguments(
     nnstring: str, attribute: str, expected: object
 ) -> None:
-    assert getattr(build(nnstring, 8, 2)[0], attribute) == expected
+    assert getattr(build(nnstring, input_dim=8, output_dim=2)[0], attribute) == expected
 
 
 EXAMPLE_STRINGS = [
@@ -200,11 +200,11 @@ EXAMPLE_STRINGS = [
 
 @pytest.mark.parametrize("nnstring", EXAMPLE_STRINGS)
 def test_builds_documented_example(nnstring: str) -> None:
-    assert isinstance(build(nnstring, 10, 3), nn.Sequential)
+    assert isinstance(build(nnstring, input_dim=10, output_dim=3), nn.Sequential)
 
 
 def test_built_model_runs_forward_pass() -> None:
-    model = build("L[d*2]AreL[o]", 4, 2)
+    model = build("L[d*2]AreL[o]", input_dim=4, output_dim=2)
     result = model(torch.ones((3, 4)))
     assert result.shape == (3, 2)
 
@@ -213,7 +213,7 @@ def test_built_model_runs_forward_pass() -> None:
 def test_gelu_accepts_string_approximation_option(
     code: str, approximation: str
 ) -> None:
-    layer = build(f"Age[a={code}]", 8, 2)[0]
+    layer = build(f"Age[a={code}]", input_dim=8, output_dim=2)[0]
     assert isinstance(layer, nn.GELU)
     assert layer.approximate == approximation
 
@@ -224,7 +224,7 @@ def test_gelu_accepts_string_approximation_option(
 def test_shrink_activation_accepts_lambd_argument(
     code: str, layer_type: type[nn.Module]
 ) -> None:
-    layer = build(f"A{code}[l=0.4]", 8, 2)[0]
+    layer = build(f"A{code}[l=0.4]", input_dim=8, output_dim=2)[0]
     assert isinstance(layer, layer_type)
     assert layer.lambd == 0.4
 
@@ -232,7 +232,7 @@ def test_shrink_activation_accepts_lambd_argument(
 def test_gelu_rejects_raw_approximation_value() -> None:
     message = "Invalid named argument 'a=tanh' for 'GELU'. Expected format: (t|n)$."
     with pytest.raises(ValueError, match=re.escape(message)):
-        build("Age[a=tanh]", 8, 2)
+        build("Age[a=tanh]", input_dim=8, output_dim=2)
 
 
 def test_build_logs_debug_records_without_console_output(
@@ -240,7 +240,7 @@ def test_build_logs_debug_records_without_console_output(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with caplog.at_level(logging.DEBUG, logger="nnbolt"):
-        build("L[o]", 8, 2)
+        build("L[o]", input_dim=8, output_dim=2)
 
     assert [record.levelno for record in caplog.records] == [
         logging.DEBUG,
@@ -259,7 +259,7 @@ def test_build_rejects_unavailable_torch_layer(
     with pytest.raises(
         BuildError, match=r"PyTorch layer 'UnavailableLayer' is unavailable\."
     ):
-        build("L[o]", 8, 2)
+        build("L[o]", input_dim=8, output_dim=2)
 
 
 @pytest.mark.parametrize(
@@ -288,11 +288,11 @@ def test_build_reports_synthetic_activation_availability(
     monkeypatch.setitem(bolt_meta["A"]["enum"], "zz", metadata)
 
     with pytest.raises(BuildError, match=re.escape(message)):
-        build("Azz", 8, 2)
+        build("Azz", input_dim=8, output_dim=2)
 
 
 def test_describe_includes_new_activation_name_and_arguments() -> None:
-    description = describe("Aht[n=-1,x=1]", 8, 2)
+    description = describe("Aht[n=-1,x=1]", input_dim=8, output_dim=2)
 
     assert description == "Hardtanh [min_val=-1, max_val=1]"
 
@@ -308,7 +308,10 @@ def test_describe_includes_new_activation_name_and_arguments() -> None:
 def test_convolution_family_follows_rank(
     shape: tuple[int, ...], layer_type: type[nn.Module]
 ) -> None:
-    assert isinstance(build("C[6,k=3,p=1]", shape, 2)[0], layer_type)
+    assert isinstance(
+        build("C[6,k=3,p=1]", input_shape=shape, output_dim=2)[0],
+        layer_type,
+    )
 
 
 @pytest.mark.parametrize(
@@ -330,7 +333,7 @@ def test_pooling_family_follows_rank(
     shape: tuple[int, ...],
     layer_type: type[nn.Module],
 ) -> None:
-    assert isinstance(build(nnstring, shape, 2)[0], layer_type)
+    assert isinstance(build(nnstring, input_shape=shape, output_dim=2)[0], layer_type)
 
 
 @pytest.mark.parametrize(
@@ -345,7 +348,7 @@ def test_pooling_family_follows_rank(
 def test_batch_norm_family_follows_rank(
     shape: tuple[int, ...], layer_type: type[nn.Module]
 ) -> None:
-    assert isinstance(build("B", shape, 2)[0], layer_type)
+    assert isinstance(build("B", input_shape=shape, output_dim=2)[0], layer_type)
 
 
 @pytest.mark.parametrize(
@@ -359,7 +362,7 @@ def test_batch_norm_family_follows_rank(
 def test_spatial_dropout_family_follows_rank(
     shape: tuple[int, ...], layer_type: type[nn.Module]
 ) -> None:
-    layer = build("Ds[p=0.25,i=T]", shape, 2)[0]
+    layer = build("Ds[p=0.25,i=T]", input_shape=shape, output_dim=2)[0]
 
     assert isinstance(layer, layer_type)
     assert layer.p == 0.25
@@ -367,7 +370,7 @@ def test_spatial_dropout_family_follows_rank(
 
 
 def test_convolution_uses_declared_defaults() -> None:
-    layer = build("C[6,k=3]", (4, 12), 2)[0]
+    layer = build("C[6,k=3]", input_shape=(4, 12), output_dim=2)[0]
 
     assert isinstance(layer, nn.Conv1d)
     assert layer.stride == (1,)
@@ -378,8 +381,8 @@ def test_convolution_uses_declared_defaults() -> None:
 def test_convolution_new_arguments_land_on_backend_module() -> None:
     layer = build(
         "C[6,k=3:5,s=2:1,p=1:2,d=2:1,g=2,b=F,m=e]",
-        (4, 20, 20),
-        2,
+        input_shape=(4, 20, 20),
+        output_dim=2,
     )[0]
 
     assert isinstance(layer, nn.Conv2d)
@@ -400,7 +403,11 @@ def test_convolution_padding_mode_codes_land_on_backend_module(
     code: str,
     padding_mode: str,
 ) -> None:
-    layer = build(f"C[4,k=3,p=1,m={code}]", (3, 8, 8), 2)[0]
+    layer = build(
+        f"C[4,k=3,p=1,m={code}]",
+        input_shape=(3, 8, 8),
+        output_dim=2,
+    )[0]
 
     assert isinstance(layer, nn.Conv2d)
     assert layer.padding_mode == padding_mode
@@ -414,7 +421,11 @@ def test_convolution_padding_values_land_on_backend_module(
     padding: str,
     expected: tuple[int, int] | str,
 ) -> None:
-    layer = build(f"C[4,k=3,p={padding}]", (3, 8, 8), 2)[0]
+    layer = build(
+        f"C[4,k=3,p={padding}]",
+        input_shape=(3, 8, 8),
+        output_dim=2,
+    )[0]
 
     assert isinstance(layer, nn.Conv2d)
     assert layer.padding == expected
@@ -423,8 +434,8 @@ def test_convolution_padding_values_land_on_backend_module(
 def test_max_pool_new_arguments_land_on_backend_module() -> None:
     layer = build(
         "Pm[k=3:2,s=2:1,p=1:0,d=2:1,c=T]",
-        (3, 12, 14),
-        2,
+        input_shape=(3, 12, 14),
+        output_dim=2,
     )[0]
 
     assert isinstance(layer, nn.MaxPool2d)
@@ -446,7 +457,11 @@ def test_average_pool_divisor_override_lands_on_supported_families(
     shape: tuple[int, ...],
     layer_type: type[nn.Module],
 ) -> None:
-    layer = build("Pa[k=2,c=T,u=F,v=3]", shape, 2)[0]
+    layer = build(
+        "Pa[k=2,c=T,u=F,v=3]",
+        input_shape=shape,
+        output_dim=2,
+    )[0]
 
     assert isinstance(layer, layer_type)
     assert layer.ceil_mode is True
@@ -461,7 +476,7 @@ def test_average_pool_divisor_override_rejects_avg_pool_1d() -> None:
     )
 
     with pytest.raises(ArgumentError, match=re.escape(message)):
-        build("Pa[k=2,v=3]", (3, 8), 2)
+        build("Pa[k=2,v=3]", input_shape=(3, 8), output_dim=2)
 
 
 @pytest.mark.parametrize(
@@ -471,13 +486,13 @@ def test_average_pool_divisor_override_rejects_avg_pool_1d() -> None:
 def test_pooling_stride_defaults_to_kernel_size(
     nnstring: str, expected_stride: int | tuple[int, ...]
 ) -> None:
-    layer = build(nnstring, (4, 12), 2)[0]
+    layer = build(nnstring, input_shape=(4, 12), output_dim=2)[0]
 
     assert layer.stride == expected_stride
 
 
 def test_convolution_resolves_output_symbol() -> None:
-    layer = build("C[o,k=3]", (4, 12), 6)[0]
+    layer = build("C[o,k=3]", input_shape=(4, 12), output_dim=6)[0]
 
     assert isinstance(layer, nn.Conv1d)
     assert layer.out_channels == 6
@@ -488,7 +503,11 @@ def test_convolution_scales_original_input_channels(
     input_channels: int,
     output_channels: int,
 ) -> None:
-    layer = build("C[c*2,k=3]", (input_channels, 12), 2)[0]
+    layer = build(
+        "C[c*2,k=3]",
+        input_shape=(input_channels, 12),
+        output_dim=2,
+    )[0]
 
     assert isinstance(layer, nn.Conv1d)
     assert layer.in_channels == input_channels
@@ -497,11 +516,11 @@ def test_convolution_scales_original_input_channels(
 
 def test_adaptive_pool_requires_positional_target() -> None:
     with pytest.raises(ParseError, match="Missing required arguments"):
-        build("Pqa", (4, 12), 2)
+        build("Pqa", input_shape=(4, 12), output_dim=2)
 
 
 def test_d_symbol_builds_after_flattening_shaped_input() -> None:
-    layer = build("FL[d]", (4, 12), 2)[1]
+    layer = build("FL[d]", input_shape=(4, 12), output_dim=2)[1]
 
     assert isinstance(layer, nn.Linear)
     assert layer.in_features == 48
@@ -511,7 +530,11 @@ def test_d_symbol_builds_after_flattening_shaped_input() -> None:
 @pytest.mark.parametrize("key", ["k", "s", "p", "d", "g"])
 def test_convolution_geometry_rejects_expressions(key: str) -> None:
     with pytest.raises(ArgumentError, match=rf"Invalid named argument '{key}=c\*2'"):
-        build(f"C[4,k=3,{key}=c*2]", (4, 12), 2)
+        build(
+            f"C[4,k=3,{key}=c*2]",
+            input_shape=(4, 12),
+            output_dim=2,
+        )
 
 
 @pytest.mark.parametrize(
@@ -531,14 +554,14 @@ def test_convolution_padding_codes_reject_invalid_forms(
         ArgumentError,
         match=rf"Invalid named argument '{re.escape(argument)}'",
     ):
-        build(nnstring, (3, 8, 8), 2)
+        build(nnstring, input_shape=(3, 8, 8), output_dim=2)
 
 
 def test_describe_uses_rank_resolved_family_names() -> None:
     description = describe(
         "C[4,k=3,p=1]BPm[k=2]DsPqa[1]F",
-        (2, 8, 8),
-        2,
+        input_shape=(2, 8, 8),
+        output_dim=2,
     )
 
     assert description.splitlines() == [

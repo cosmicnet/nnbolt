@@ -7,7 +7,7 @@ import pytest
 
 import nnbolt
 import nnbolt.params
-from nnbolt import ParamsError, bolt_from_params, to_params
+from nnbolt import ParamsError, from_params, to_params
 
 IMAGE_CLASSIFIER = (
     "C[32,k=3,p=1]BArePm[k=2]C[64,k=3,p=1]BArePqa[1]FL[128]AreD[p=0.5]L[o]"
@@ -51,13 +51,13 @@ IMAGE_CLASSIFIER_PARAMS = {
         ({"L1": "8", "D1": "p=0.2", "L2": "o"}, "L[8]D[p=0.2]L[o]"),
     ],
 )
-def test_bolt_from_params_emits_default_order(
+def test_from_params_emits_default_order(
     params: dict[str, str | None], expected: str
 ) -> None:
-    assert bolt_from_params(params) == expected
+    assert from_params(params) == expected
 
 
-def test_bolt_from_params_supports_previous_linear_order() -> None:
+def test_from_params_supports_previous_linear_order() -> None:
     params: dict[str, str | None] = {
         "L1": "8",
         "B1": "",
@@ -66,10 +66,10 @@ def test_bolt_from_params_supports_previous_linear_order() -> None:
         "L2": "o",
     }
 
-    assert bolt_from_params(params, linear_order="LBDA") == ("L[8]BD[p=0.2]AreL[o]")
+    assert from_params(params, linear_order="LBDA") == ("L[8]BD[p=0.2]AreL[o]")
 
 
-def test_bolt_from_params_emits_conv_blocks_and_automatic_flatten() -> None:
+def test_from_params_emits_conv_blocks_and_automatic_flatten() -> None:
     params: dict[str, str | None] = {
         "C1": "32,k=3,p=1",
         "B1": "a=F",
@@ -79,9 +79,7 @@ def test_bolt_from_params_emits_conv_blocks_and_automatic_flatten() -> None:
         "L2": "o",
     }
 
-    assert bolt_from_params(params) == (
-        "C[32,k=3,p=1]B[a=F]Alr[n=0.2]Pm[k=2]Ds[p=0.5]FL[o]"
-    )
+    assert from_params(params) == ("C[32,k=3,p=1]B[a=F]Alr[n=0.2]Pm[k=2]Ds[p=0.5]FL[o]")
 
 
 @pytest.mark.parametrize(
@@ -91,7 +89,7 @@ def test_bolt_from_params_emits_conv_blocks_and_automatic_flatten() -> None:
         ("m", "s", "PmDs"),
     ],
 )
-def test_bolt_from_params_emits_composite_values(
+def test_from_params_emits_composite_values(
     pool_value: str, dropout_value: str, expected_modifiers: str
 ) -> None:
     params: dict[str, str | None] = {
@@ -101,10 +99,10 @@ def test_bolt_from_params_emits_composite_values(
         "L2": "o",
     }
 
-    assert bolt_from_params(params) == f"C[8,k=3]{expected_modifiers}FL[o]"
+    assert from_params(params) == f"C[8,k=3]{expected_modifiers}FL[o]"
 
 
-def test_bolt_from_params_uses_configured_conv_order() -> None:
+def test_from_params_uses_configured_conv_order() -> None:
     params: dict[str, str | None] = {
         "C1": "8,k=3",
         "B1": "",
@@ -114,12 +112,12 @@ def test_bolt_from_params_uses_configured_conv_order() -> None:
         "L2": "o",
     }
 
-    assert bolt_from_params(params, conv_order="CDPAB") == (
+    assert from_params(params, conv_order="CDPAB") == (
         "C[8,k=3]D[p=0.2]Pm[k=2]AreBFL[o]"
     )
 
 
-def test_bolt_from_params_uses_module_default_orders(
+def test_from_params_uses_module_default_orders(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(nnbolt.params, "DEFAULT_LINEAR_ORDER", "LDAB")
@@ -137,9 +135,7 @@ def test_bolt_from_params_uses_module_default_orders(
         "L3": "o",
     }
 
-    assert bolt_from_params(params) == (
-        "C[8,k=3]D[p=0.2]Pm[k=2]AreBFL[4]D[p=0.1]AtaBL[o]"
-    )
+    assert from_params(params) == ("C[8,k=3]D[p=0.2]Pm[k=2]AreBFL[4]D[p=0.1]AtaBL[o]")
 
 
 @pytest.mark.parametrize(
@@ -155,24 +151,24 @@ def test_bolt_from_params_uses_module_default_orders(
         ("conv_order", "CBAPP", "conv_order must be a permutation of 'ABCDP'"),
     ],
 )
-def test_bolt_from_params_rejects_invalid_orders(
+def test_from_params_rejects_invalid_orders(
     keyword: str, order: str, message: str
 ) -> None:
     with pytest.raises(ParamsError, match=re.escape(message)):
         if keyword == "linear_order":
-            bolt_from_params({"L1": "o"}, linear_order=order)
+            from_params({"L1": "o"}, linear_order=order)
         else:
-            bolt_from_params({"L1": "o"}, conv_order=order)
+            from_params({"L1": "o"}, conv_order=order)
 
 
-def test_bolt_from_params_rejects_dual_anchors() -> None:
+def test_from_params_rejects_dual_anchors() -> None:
     message = "Block 1 has both L1 and C1 anchors"
 
     with pytest.raises(ParamsError, match=message):
-        bolt_from_params({"L1": "o", "C1": "8,k=3"})
+        from_params({"L1": "o", "C1": "8,k=3"})
 
 
-def test_bolt_from_params_rejects_conv_after_linear() -> None:
+def test_from_params_rejects_conv_after_linear() -> None:
     message = "Conv block 2 cannot follow a linear block"
     params: dict[str, str | None] = {
         "L1": "8",
@@ -181,19 +177,19 @@ def test_bolt_from_params_rejects_conv_after_linear() -> None:
     }
 
     with pytest.raises(ParamsError, match=message):
-        bolt_from_params(params)
+        from_params(params)
 
 
-def test_bolt_from_params_rejects_pool_in_linear_block() -> None:
+def test_from_params_rejects_pool_in_linear_block() -> None:
     message = "Pool modifier P1 is valid only in conv blocks"
 
     with pytest.raises(ParamsError, match=message):
-        bolt_from_params({"L1": "8", "P1": "m,k=2", "L2": "o"})
+        from_params({"L1": "8", "P1": "m,k=2", "L2": "o"})
 
 
-def test_bolt_from_params_requires_output_final_layer() -> None:
+def test_from_params_requires_output_final_layer() -> None:
     with pytest.raises(ValueError, match="Final layer must go to o"):
-        bolt_from_params({"L1": "8"})
+        from_params({"L1": "8"})
 
 
 @pytest.mark.parametrize(
@@ -211,15 +207,15 @@ def test_bolt_from_params_requires_output_final_layer() -> None:
         ({"L1": "o", "L01": "8"}, "L01"),
     ],
 )
-def test_bolt_from_params_rejects_invalid_notation_keys(
+def test_from_params_rejects_invalid_notation_keys(
     params: dict[str, str | None], offending_key: str
 ) -> None:
     message = f"Orphaned or out-of-range notation keys: {offending_key}"
     with pytest.raises(ValueError, match=re.escape(message)):
-        bolt_from_params(params)
+        from_params(params)
 
 
-def test_bolt_from_params_treats_none_values_as_absent() -> None:
+def test_from_params_treats_none_values_as_absent() -> None:
     params = {
         "L1": "8",
         "B1": None,
@@ -232,32 +228,32 @@ def test_bolt_from_params_treats_none_values_as_absent() -> None:
         "L3": None,
     }
 
-    assert bolt_from_params(params) == "L[8]L[o]"
+    assert from_params(params) == "L[8]L[o]"
 
 
-def test_bolt_from_params_ignores_foreign_keys() -> None:
-    assert bolt_from_params({"L1": "o", "lr": "0.01"}) == "L[o]"
+def test_from_params_ignores_foreign_keys() -> None:
+    assert from_params({"L1": "o", "lr": "0.01"}) == "L[o]"
 
 
-def test_bolt_from_params_rejects_blocks_over_explicit_cap() -> None:
+def test_from_params_rejects_blocks_over_explicit_cap() -> None:
     with pytest.raises(ValueError, match="max_blocks limit 1"):
-        bolt_from_params({"L1": "8", "L2": "o"}, max_blocks=1)
+        from_params({"L1": "8", "L2": "o"}, max_blocks=1)
 
 
-def test_bolt_from_params_accepts_blocks_within_explicit_cap() -> None:
-    assert bolt_from_params({"L1": "8", "L2": "o"}, max_blocks=2) == "L[8]L[o]"
+def test_from_params_accepts_blocks_within_explicit_cap() -> None:
+    assert from_params({"L1": "8", "L2": "o"}, max_blocks=2) == "L[8]L[o]"
 
 
-def test_bolt_from_params_uses_default_block_cap(
+def test_from_params_uses_default_block_cap(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(nnbolt.params, "DEFAULT_MAX_BLOCKS", 1)
 
     with pytest.raises(ValueError, match="max_blocks limit 1"):
-        bolt_from_params({"L1": "8", "L2": "o"})
+        from_params({"L1": "8", "L2": "o"})
 
 
-def test_bolt_from_params_emits_all_blocks_without_default_cap() -> None:
+def test_from_params_emits_all_blocks_without_default_cap() -> None:
     params: dict[str, str | None] = {
         "L1": "12",
         "L2": "10",
@@ -268,7 +264,7 @@ def test_bolt_from_params_emits_all_blocks_without_default_cap() -> None:
         "L7": "o",
     }
 
-    assert bolt_from_params(params) == "L[12]L[10]L[8]L[6]L[4]L[2]L[o]"
+    assert from_params(params) == "L[12]L[10]L[8]L[6]L[4]L[2]L[o]"
 
 
 @pytest.mark.parametrize(
@@ -279,28 +275,28 @@ def test_bolt_from_params_emits_all_blocks_without_default_cap() -> None:
         {"L1": "8", "L2": "4", "L3": "o", "D3": "p=0.2"},
     ],
 )
-def test_bolt_from_params_rejects_dropout_on_final_layer(
+def test_from_params_rejects_dropout_on_final_layer(
     params: dict[str, str | None],
 ) -> None:
     with pytest.raises(ValueError, match="Final layer must not have dropout"):
-        bolt_from_params(params)
+        from_params(params)
 
 
 def test_four_layer_params_reject_dropout_on_final_layer() -> None:
     with pytest.raises(ValueError, match="Final layer must not have dropout"):
-        bolt_from_params({"L1": "8", "L2": "6", "L3": "4", "L4": "o", "D4": "p=0.2"})
+        from_params({"L1": "8", "L2": "6", "L3": "4", "L4": "o", "D4": "p=0.2"})
 
 
 def test_four_layer_params_allow_dropout_on_penultimate_layer() -> None:
     assert (
-        bolt_from_params({"L1": "8", "L2": "6", "L3": "4", "D3": "p=0.2", "L4": "o"})
+        from_params({"L1": "8", "L2": "6", "L3": "4", "D3": "p=0.2", "L4": "o"})
         == "L[8]L[6]L[4]D[p=0.2]L[o]"
     )
 
 
 def test_five_layer_params_emit_all_layers() -> None:
     assert (
-        bolt_from_params({"L1": "8", "L2": "6", "L3": "4", "L4": "2", "L5": "o"})
+        from_params({"L1": "8", "L2": "6", "L3": "4", "L4": "2", "L5": "o"})
         == "L[8]L[6]L[4]L[2]L[o]"
     )
 
@@ -348,7 +344,7 @@ def test_to_params_converts_documented_examples(
     ],
 )
 def test_params_round_trip(params: dict[str, str | None]) -> None:
-    assert to_params(bolt_from_params(params)) == params
+    assert to_params(from_params(params)) == params
 
 
 @pytest.mark.parametrize(
@@ -361,7 +357,7 @@ def test_params_round_trip(params: dict[str, str | None]) -> None:
 def test_params_round_trip_preserves_symbolic_values(
     params: dict[str, str | None],
 ) -> None:
-    assert to_params(bolt_from_params(params)) == params
+    assert to_params(from_params(params)) == params
 
 
 def test_params_round_trip_preserves_complete_spatial_arguments() -> None:
@@ -371,7 +367,7 @@ def test_params_round_trip_preserves_complete_spatial_arguments() -> None:
         "L2": "o",
     }
 
-    assert to_params(bolt_from_params(params)) == params
+    assert to_params(from_params(params)) == params
 
 
 @pytest.mark.parametrize(
@@ -385,27 +381,27 @@ def test_params_round_trip_preserves_complete_spatial_arguments() -> None:
 def test_params_round_trip_preserves_new_composite_codes(
     params: dict[str, str | None],
 ) -> None:
-    assert to_params(bolt_from_params(params)) == params
+    assert to_params(from_params(params)) == params
 
 
 def test_image_classifier_string_round_trips_exactly() -> None:
     params = cast(dict[str, str | None], to_params(IMAGE_CLASSIFIER))
 
-    assert bolt_from_params(params) == IMAGE_CLASSIFIER
+    assert from_params(params) == IMAGE_CLASSIFIER
 
 
 def test_configured_order_string_round_trips_exactly() -> None:
     nnstring = "L[8]BD[p=0.2]AreL[o]"
     params = cast(dict[str, str | None], to_params(nnstring))
 
-    assert bolt_from_params(params, linear_order="LBDA") == nnstring
+    assert from_params(params, linear_order="LBDA") == nnstring
 
 
 def test_noncanonical_string_round_trip_uses_default_order() -> None:
     nnstring = "L[8]D[p=0.2]AreBL[o]"
     params = cast(dict[str, str | None], to_params(nnstring))
 
-    assert bolt_from_params(params) == "L[8]BAreD[p=0.2]L[o]"
+    assert from_params(params) == "L[8]BAreD[p=0.2]L[o]"
 
 
 @pytest.mark.parametrize(

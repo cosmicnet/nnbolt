@@ -6,7 +6,7 @@ DEFAULT_LINEAR_ORDER
     Store the default component order for linear blocks.
 DEFAULT_CONV_ORDER
     Store the default component order for convolutional blocks.
-bolt_from_params
+from_params
     Generate an architecture string from flat parameters.
 to_params
     Convert an architecture string to flat parameters.
@@ -18,11 +18,19 @@ from typing import cast
 
 from .errors import ParamsError, ParseError
 from .metadata import bolt_meta
-from .parser import parse_component
+from .parser import parse
 
 DEFAULT_MAX_BLOCKS: int | None = None
 DEFAULT_LINEAR_ORDER = "LBAD"
 DEFAULT_CONV_ORDER = "CBAPD"
+
+__all__ = [
+    "DEFAULT_CONV_ORDER",
+    "DEFAULT_LINEAR_ORDER",
+    "DEFAULT_MAX_BLOCKS",
+    "from_params",
+    "to_params",
+]
 
 _ANCHORS = frozenset("LC")
 _MODIFIERS = frozenset("BAPD")
@@ -31,7 +39,7 @@ _CONV_LETTERS = frozenset("CBAPD")
 _NOTATION_KEY = re.compile(r"([LCBAPD])(\d+)")
 
 
-def bolt_from_params(
+def from_params(
     params: dict[str, str | None],
     *,
     max_blocks: int | None = None,
@@ -144,11 +152,11 @@ def to_params(nnstring: str) -> dict[str, str]:
     -----
     The ``F`` required at a conv-to-linear boundary in the string has no key
     in the flat encoding: it is validated here, dropped from the result, and
-    re-inserted automatically by :func:`bolt_from_params` (see its Notes for
+    re-inserted automatically by :func:`from_params` (see its Notes for
     why no ``F`` key exists).
     """
     try:
-        components = parse_component(nnstring)
+        components = parse(nnstring)
     except ParseError as error:
         raise ParamsError(f"Cannot convert invalid NNBOLT syntax: {error}") from error
 

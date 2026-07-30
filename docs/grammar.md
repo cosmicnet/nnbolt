@@ -13,9 +13,10 @@ construction additionally require an input shape and the scalar output binding `
 ## 1. String grammar (normative)
 
 The following EBNF uses `[...]` for an optional production, `{...}` for repetition,
-`|` for alternatives, and quoted strings for terminals. `parse_component` accepts
+`|` for alternatives, and quoted strings for terminals. `parse` accepts
 the surface structure described here. The argument tables below further restrict
-which keys and values are valid when arguments are resolved by `build` or `describe`.
+which keys and values are valid when arguments are resolved by `validate`, `build`,
+or `describe`.
 
 ```ebnf
 architecture = { component } ;
@@ -334,7 +335,10 @@ The running shape MUST contain at least one dimension, every input dimension MUS
 be at least 1, and the output width MUST be at least 1. Rank-specific layer families
 are selected from the running shape entering a component, before that component
 updates the shape. Unless a rule below says otherwise, an invalid argument or shape
-transition raises `ArgumentError`.
+transition raises `ArgumentError`. Every such error also reports the failing
+component's one-based character start and the input through the end of that
+component, so a failure among repeated identical components is locatable from the
+message alone.
 
 ### Sample-dimension indices
 
@@ -557,13 +561,12 @@ Values are strings and project as follows:
 `P{i}` is valid only in a convolutional block. A convolutional block MUST NOT follow
 a linear block. The final block MUST be linear, its first value token MUST be `o`,
 and it MUST NOT contain dropout. `max_blocks`, when set directly or through
-`DEFAULT_MAX_BLOCKS`, limits the number of contiguous blocks; the v0.1 default is no
-limit. The module-level default is read from `nnbolt.params.DEFAULT_MAX_BLOCKS`;
-rebinding the package-level re-export does not change it. `None` values are absent,
-and unrelated keys outside the notation-key pattern are ignored.
+`nnbolt.params.DEFAULT_MAX_BLOCKS`, limits the number of contiguous blocks; the v0.1
+default is no limit. The module-level setting is the single default location. `None`
+values are absent, and unrelated keys outside the notation-key pattern are ignored.
 
 In the string language, `F` is REQUIRED and explicit at every convolution-to-linear
-boundary. In the flat encoding, `F` is derived: `bolt_from_params` inserts it before
+boundary. In the flat encoding, `F` is derived: `from_params` inserts it before
 the first following linear block, while `to_params` validates and drops it. There is
 no `F{i}` key because its value would always be the same empty constant and would
 carry no information.
@@ -581,7 +584,7 @@ and every component letter outside `L`, `C`, `B`, `A`, `P`, and `D` raise
 
 The inverse validates component-stream syntax and block representability. It does not
 resolve component arguments or propagate shapes; callers that require those checks
-MUST also build or describe the resulting architecture.
+MUST also validate, build, or describe the resulting architecture.
 
 ## 4. Invalid forms (normative)
 
@@ -646,7 +649,7 @@ of `NNBoltError`.
 | Instance normalization on one spatial element | `Nin` on `(3,1)` | `ArgumentError` |
 
 Unknown named arguments and malformed values are detected during argument resolution,
-not by `parse_component` alone. Raw mapped backend strings, such as a GELU
+not by `parse` alone. Raw mapped backend strings, such as a GELU
 approximation value other than `t` or `n`, are malformed values.
 
 The parameter layer raises `ParamsError` for all of these violations:

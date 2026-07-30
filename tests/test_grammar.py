@@ -26,10 +26,10 @@ from nnbolt import (
     ArgumentError,
     NNBoltError,
     ParseError,
-    bolt_from_params,
     bolt_meta,
     build,
-    parse_component,
+    from_params,
+    parse,
     to_params,
 )
 
@@ -41,6 +41,17 @@ InvalidArchitectureCase: TypeAlias = tuple[
     int,
     type[NNBoltError],
 ]
+
+
+def _build_architecture(
+    nnstring: str,
+    input_dimensions: InputDimensions,
+    output_width: int,
+) -> nn.Sequential:
+    if isinstance(input_dimensions, int):
+        return build(nnstring, input_dim=input_dimensions, output_dim=output_width)
+    return build(nnstring, input_shape=input_dimensions, output_dim=output_width)
+
 
 COMPONENT_CODES = (
     "L",
@@ -837,8 +848,8 @@ def test_metadata_declares_complete_spatial_argument_constraints() -> None:
 
 
 def test_empty_component_stream_parses_and_builds() -> None:
-    assert parse_component("") == []
-    assert len(build("", 8, 2)) == 0
+    assert parse("") == []
+    assert len(build("", input_dim=8, output_dim=2)) == 0
 
 
 @pytest.mark.parametrize(
@@ -847,7 +858,7 @@ def test_empty_component_stream_parses_and_builds() -> None:
 )
 def test_argumentless_components_reject_argument_lists(nnstring: str) -> None:
     with pytest.raises(ParseError):
-        parse_component(nnstring)
+        parse(nnstring)
 
 
 @pytest.mark.parametrize(
@@ -864,7 +875,7 @@ def test_size_expressions_accept_general_operators_and_multipliers(
     nnstring: str,
     out_features: int,
 ) -> None:
-    assert build(nnstring, 8, 3)[0].out_features == out_features
+    assert build(nnstring, input_dim=8, output_dim=3)[0].out_features == out_features
 
 
 def test_params_inverse_defers_argument_resolution() -> None:
@@ -872,7 +883,7 @@ def test_params_inverse_defers_argument_resolution() -> None:
 
     assert to_params(nnstring) == {"L1": "not-a-width", "L2": "o"}
     with pytest.raises(ArgumentError):
-        build(nnstring, 8, 2)
+        build(nnstring, input_dim=8, output_dim=2)
 
 
 @pytest.mark.parametrize(
@@ -885,7 +896,10 @@ def test_builds_every_grammar_example(
     output_width: int,
 ) -> None:
     require_rms_norm(nnstring)
-    assert isinstance(build(nnstring, input_dimensions, output_width), nn.Sequential)
+    assert isinstance(
+        _build_architecture(nnstring, input_dimensions, output_width),
+        nn.Sequential,
+    )
 
 
 @pytest.mark.parametrize(
@@ -946,7 +960,7 @@ def test_documented_invalid_strings_raise_exact_exception_type(
     error_type: type[NNBoltError],
 ) -> None:
     with pytest.raises(error_type) as raised:
-        build(nnstring, input_dimensions, 2)
+        _build_architecture(nnstring, input_dimensions, 2)
 
     assert type(raised.value) is error_type
 
@@ -956,8 +970,8 @@ def test_generated_valid_architectures_parse_and_build(
     case: ArchitectureCase,
 ) -> None:
     nnstring, input_dimensions, output_width = case
-    components = parse_component(nnstring)
-    model = build(nnstring, input_dimensions, output_width)
+    components = parse(nnstring)
+    model = _build_architecture(nnstring, input_dimensions, output_width)
 
     assert len(model) == len(components)
 
@@ -968,7 +982,7 @@ def test_generated_invalid_architectures_raise_documented_errors(
 ) -> None:
     nnstring, input_dimensions, output_width, error_type = case
     with pytest.raises(error_type) as raised:
-        build(nnstring, input_dimensions, output_width)
+        _build_architecture(nnstring, input_dimensions, output_width)
 
     assert type(raised.value) is error_type
     assert isinstance(raised.value, NNBoltError)
@@ -976,7 +990,7 @@ def test_generated_invalid_architectures_raise_documented_errors(
 
 @given(_canonical_params())
 def test_generated_params_round_trip(params: dict[str, str | None]) -> None:
-    assert to_params(bolt_from_params(params)) == params
+    assert to_params(from_params(params)) == params
 
 
 @given(_representable_architecture_cases())
@@ -984,4 +998,4 @@ def test_generated_canonical_strings_round_trip(case: ArchitectureCase) -> None:
     nnstring, _, _ = case
     params = cast(dict[str, str | None], to_params(nnstring))
 
-    assert bolt_from_params(params) == nnstring
+    assert from_params(params) == nnstring

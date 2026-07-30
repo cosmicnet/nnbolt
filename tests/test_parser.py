@@ -4,7 +4,8 @@ import re
 
 import pytest
 
-from nnbolt import ParseError, build, describe, parse_arg, parse_component
+from nnbolt import ParseError, build, describe, parse
+from nnbolt.parser import _parse_arg
 
 
 @pytest.mark.parametrize(
@@ -29,10 +30,8 @@ from nnbolt import ParseError, build, describe, parse_arg, parse_component
         ),
     ],
 )
-def test_parse_component_extracts_components(
-    nnstring: str, expected: list[dict]
-) -> None:
-    assert parse_component(nnstring) == expected
+def test_parse_extracts_components(nnstring: str, expected: list[dict]) -> None:
+    assert parse(nnstring) == expected
 
 
 @pytest.mark.parametrize(
@@ -42,16 +41,16 @@ def test_parse_component_extracts_components(
         ("Ds[p=0.25]", [{"type": "D", "enum": "s", "arg": "p=0.25"}]),
     ],
 )
-def test_parse_component_accepts_optional_dropout_enum(
+def test_parse_accepts_optional_dropout_enum(
     nnstring: str, expected: list[dict]
 ) -> None:
-    assert parse_component(nnstring) == expected
+    assert parse(nnstring) == expected
 
 
-def test_parse_component_rejects_unknown_optional_enum() -> None:
+def test_parse_rejects_unknown_optional_enum() -> None:
     message = "Unrecognized enum string 'x' for component 'D'"
     with pytest.raises(ParseError, match=message):
-        parse_component("Dx")
+        parse("Dx")
 
 
 @pytest.mark.parametrize(
@@ -86,16 +85,21 @@ def test_parse_component_rejects_unknown_optional_enum() -> None:
             "Expected a lowercase character for enum after 'A', found '' at "
             "position 1. Input so far: 'A'",
         ),
-        ("D[x=0.5]", "Unknown named argument 'x' for 'Dropout' at position 0."),
+        (
+            "D[x=0.5]",
+            "Unknown named argument 'x' for 'Dropout' at position 0. "
+            "Component starts at position 1. Input so far: 'D[x=0.5]'",
+        ),
         (
             "D[p=2.0]",
             "Invalid named argument 'p=2.0' for 'Dropout'. Expected format: "
-            "(1|0\\.\\d{1,2})$.",
+            "(1|0\\.\\d{1,2})$. Component starts at position 1. "
+            "Input so far: 'D[p=2.0]'",
         ),
         (
             "D[0.5]",
             "Unnamed argument '0.5' at position 0 for 'Dropout'. Expected named "
-            "arguments.",
+            "arguments. Component starts at position 1. Input so far: 'D[0.5]'",
         ),
         (
             "L[d",
@@ -105,28 +109,38 @@ def test_parse_component_rejects_unknown_optional_enum() -> None:
         (
             "L[o,,b=F]",
             "Empty argument element at position 2 for 'Linear'; remove the "
-            "extra comma.",
+            "extra comma. Component starts at position 1. "
+            "Input so far: 'L[o,,b=F]'",
         ),
         (
             "L[4,]",
             "Empty argument element at position 2 for 'Linear'; remove the "
-            "extra comma.",
+            "extra comma. Component starts at position 1. Input so far: 'L[4,]'",
         ),
-        ("L[4,b=T,b=F]", "Duplicate named argument 'b' at position 3 for 'Linear'."),
+        (
+            "L[4,b=T,b=F]",
+            "Duplicate named argument 'b' at position 3 for 'Linear'. "
+            "Component starts at position 1. Input so far: 'L[4,b=T,b=F]'",
+        ),
         (
             "L[d/100]",
             "Size value 'd/100' at position 1 for 'Linear' resolves to 0; "
-            "sizes must be at least 1.",
+            "sizes must be at least 1. Component starts at position 1. "
+            "Input so far: 'L[d/100]'",
         ),
     ],
 )
 def test_invalid_syntax_raises_current_message(nnstring: str, message: str) -> None:
     with pytest.raises(ValueError, match=re.escape(message)):
-        build(nnstring, 64, 10)
+        build(nnstring, input_dim=64, output_dim=10)
 
 
 def test_describe_contains_layers_and_arguments() -> None:
-    description = describe("L[16,b=F]B[e=0.001]D[p=0.25]Ael[a=2.0]L[o]", 8, 3)
+    description = describe(
+        "L[16,b=F]B[e=0.001]D[p=0.25]Ael[a=2.0]L[o]",
+        input_dim=8,
+        output_dim=3,
+    )
     for content in (
         "Linear",
         "BatchNorm1d",
@@ -143,7 +157,7 @@ def test_describe_contains_layers_and_arguments() -> None:
 
 def test_describe_rejects_invalid_component() -> None:
     with pytest.raises(ValueError, match="Unrecognized component 'X'"):
-        describe("X[o]", 64, 10)
+        describe("X[o]", input_dim=64, output_dim=10)
 
 
 @pytest.mark.parametrize(
@@ -156,16 +170,22 @@ def test_describe_rejects_invalid_component() -> None:
         ("L[(]", "("),
     ],
 )
-def test_parse_component_rejects_reserved_syntax(nnstring: str, character: str) -> None:
+def test_parse_rejects_reserved_syntax(nnstring: str, character: str) -> None:
     message = f"Character '{character}'"
     with pytest.raises(ParseError, match=re.escape(message)):
-        parse_component(nnstring)
+        parse(nnstring)
 
 
-def test_parse_arg_rejects_unknown_value_symbol() -> None:
+def test_internal_parse_arg_rejects_unknown_value_symbol() -> None:
     metadata = {"name": "Example", "arg": {"fixed": [r"[a-z]$"]}}
     with pytest.raises(ValueError, match="Unknown argument value 'x'"):
-        parse_arg("x", metadata, 8, 2)
+        _parse_arg(
+            "x",
+            metadata,
+            {"d": 8, "o": 2},
+            input_rank=1,
+            position_offset=0,
+        )
 
 
 @pytest.mark.parametrize(
@@ -177,10 +197,16 @@ def test_parse_arg_rejects_unknown_value_symbol() -> None:
         ("d,y", r"[a-z]$", "Unexpected argument 'y' at position 1"),
     ],
 )
-def test_parse_arg_rejects_invalid_positional_arguments(
+def test_internal_parse_arg_rejects_invalid_positional_arguments(
     arg_string: str, pattern: str, message: str
 ) -> None:
     metadata = {"name": "Example", "arg": {"fixed": [pattern]}}
 
     with pytest.raises(ValueError, match=re.escape(message)):
-        parse_arg(arg_string, metadata, 8, 2)
+        _parse_arg(
+            arg_string,
+            metadata,
+            {"d": 8, "o": 2},
+            input_rank=1,
+            position_offset=0,
+        )

@@ -227,7 +227,18 @@ def test_canonical_model_matches_hand_written_pytorch(
     expected_output_shape: tuple[int, ...],
 ) -> None:
     torch.manual_seed(0)
-    model = build(nnstring, input_dimensions, output_width)
+    if isinstance(input_dimensions, int):
+        model = build(
+            nnstring,
+            input_dim=input_dimensions,
+            output_dim=output_width,
+        )
+    else:
+        model = build(
+            nnstring,
+            input_shape=input_dimensions,
+            output_dim=output_width,
+        )
     torch.manual_seed(0)
     expected_model = expected_factory()
 
