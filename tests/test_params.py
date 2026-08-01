@@ -1,7 +1,6 @@
 """Test conversion between NNBOLT strings and parameter dictionaries."""
 
 import re
-from typing import cast
 
 import pytest
 
@@ -385,23 +384,19 @@ def test_params_round_trip_preserves_new_composite_codes(
 
 
 def test_image_classifier_string_round_trips_exactly() -> None:
-    params = cast(dict[str, str | None], to_params(IMAGE_CLASSIFIER))
-
-    assert from_params(params) == IMAGE_CLASSIFIER
+    assert from_params(to_params(IMAGE_CLASSIFIER)) == IMAGE_CLASSIFIER
 
 
 def test_configured_order_string_round_trips_exactly() -> None:
     nnstring = "L[8]BD[p=0.2]AreL[o]"
-    params = cast(dict[str, str | None], to_params(nnstring))
 
-    assert from_params(params, linear_order="LBDA") == nnstring
+    assert from_params(to_params(nnstring), linear_order="LBDA") == nnstring
 
 
 def test_noncanonical_string_round_trip_uses_default_order() -> None:
     nnstring = "L[8]D[p=0.2]AreBL[o]"
-    params = cast(dict[str, str | None], to_params(nnstring))
 
-    assert from_params(params) == "L[8]BAreD[p=0.2]L[o]"
+    assert from_params(to_params(nnstring)) == "L[8]BAreD[p=0.2]L[o]"
 
 
 @pytest.mark.parametrize(

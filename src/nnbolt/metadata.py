@@ -19,7 +19,12 @@ Shape-changing activations declare dedicated rules alongside their constructor
 metadata.
 """
 
-bolt_meta: dict[str, dict] = {
+from typing import Any, TypeAlias
+
+_ComponentMetadata: TypeAlias = dict[str, Any]
+_BoltMetadata: TypeAlias = dict[str, _ComponentMetadata]
+
+bolt_meta: _BoltMetadata = {
     "L": {
         "name": "Linear",
         "shape_rule": "linear",

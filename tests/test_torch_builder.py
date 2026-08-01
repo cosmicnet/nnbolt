@@ -2,6 +2,7 @@
 
 import logging
 import re
+from typing import cast
 
 import pytest
 import torch
@@ -366,7 +367,7 @@ def test_spatial_dropout_family_follows_rank(
 
     assert isinstance(layer, layer_type)
     assert layer.p == 0.25
-    assert layer.inplace is True
+    assert cast(bool, layer.inplace) is True
 
 
 def test_convolution_uses_declared_defaults() -> None:
@@ -464,8 +465,8 @@ def test_average_pool_divisor_override_lands_on_supported_families(
     )[0]
 
     assert isinstance(layer, layer_type)
-    assert layer.ceil_mode is True
-    assert layer.count_include_pad is False
+    assert cast(bool, layer.ceil_mode) is True
+    assert cast(bool, layer.count_include_pad) is False
     assert layer.divisor_override == 3
 
 

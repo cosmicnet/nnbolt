@@ -68,7 +68,7 @@ def _resolve_architecture(
 
     Returns
     -------
-    components, resolved_components : tuple[list[dict], Iterator]
+    tuple[list[ParsedComponent], Iterator[ResolvedComponent]]
         Parsed component dictionaries and their lazy resolved forms.
 
     Raises

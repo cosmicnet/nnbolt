@@ -55,7 +55,7 @@ Python ≥ 3.10.
 | 10c | Argument completeness for existing components: dilation, conv bias, padding modes, ceil-mode, per-dimension geometry | `feat:` | done |
 | 10d | Component completeness: every remaining Sequential-compatible torch.nn layer family, plus an executable completeness inventory | `feat!:` | done |
 | 11 | Public API polish (`build`, `parse`, `validate`, `describe`, params) (extended to include component error positioning after human review) | `feat!:` | done |
-| 12 | Strictness ratchet: full lint/type/coverage targets | `chore:` | pending |
+| 12 | Strictness ratchet: full lint/type/coverage targets | `chore:` | done |
 | 13 | Documentation: README, examples, Sphinx, contribution guides | `docs:` | pending |
 | 14 | CI workflows, changelog, citation metadata | `ci:` | pending |
 | 15 | Release preparation; paper skeleton — journal-required outline and note-form content only, no prose | `docs:` | pending |

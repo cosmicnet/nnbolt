@@ -40,7 +40,7 @@ _NOTATION_KEY = re.compile(r"([LCBAPD])(\d+)")
 
 
 def from_params(
-    params: dict[str, str | None],
+    params: Mapping[str, str | None],
     *,
     max_blocks: int | None = None,
     linear_order: str | None = None,
@@ -50,8 +50,9 @@ def from_params(
 
     Parameters
     ----------
-    params : dict[str, str or None]
+    params : Mapping[str, str or None]
         Layer and modifier values keyed by component letter and block index.
+        The mapping is only read: ``to_params`` output feeds back directly.
         Unrelated keys are ignored, and ``None`` values are treated as absent.
     max_blocks : int or None, optional
         Maximum number of contiguous blocks to emit. ``None`` uses

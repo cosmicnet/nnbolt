@@ -14,6 +14,7 @@ from typing import Any, TypeAlias, cast
 from .errors import ArgumentError
 from .parser import (
     ParsedComponent,
+    _ArgumentValue,
     _component_metadata,
     _parse_arg,
     _ParsedComponents,
@@ -21,8 +22,8 @@ from .parser import (
 
 __all__ = ["ResolvedComponent", "resolve_components"]
 
-PerDimensionValue: TypeAlias = tuple[int | float | None, ...]
-ArgumentValue: TypeAlias = bool | int | float | str | None | PerDimensionValue
+PerDimensionValue: TypeAlias = tuple[bool | int | float | str | None, ...]
+ArgumentValue: TypeAlias = _ArgumentValue
 Shape: TypeAlias = tuple[int, ...]
 SymbolBindings: TypeAlias = dict[str, int]
 ComponentMetadata: TypeAlias = dict[str, Any]
@@ -35,7 +36,25 @@ ResolvedArguments: TypeAlias = tuple[
 
 @dataclass(frozen=True)
 class ResolvedComponent:
-    """Store resolved constructor arguments and a component's shape transition."""
+    """Store resolved constructor arguments and a component's shape transition.
+
+    Attributes
+    ----------
+    metadata : dict[str, Any]
+        Effective metadata for the parsed component.
+    torch_name : str
+        Rank-resolved PyTorch class name.
+    display_name : str
+        Rank-resolved name used in descriptions and errors.
+    args : tuple[ArgumentValue, ...]
+        Positional backend constructor arguments.
+    kwargs : dict[str, ArgumentValue]
+        Named backend constructor arguments.
+    input_shape : tuple[int, ...]
+        Sample shape entering the component.
+    output_shape : tuple[int, ...]
+        Sample shape leaving the component.
+    """
 
     metadata: ComponentMetadata
     # Resolve these once so model building and description cannot select
@@ -1995,7 +2014,7 @@ def resolve_components(
         try:
             # Enum metadata overrides letter-level fields while inheriting everything
             # it does not replace, keeping the resolution loop component-agnostic.
-            metadata = cast(ComponentMetadata, _component_metadata(component))
+            metadata = _component_metadata(component)
             if metadata.get("first_only") and position != 0:
                 raise ArgumentError(
                     f"Component '{metadata['name']}' is valid only as the first "

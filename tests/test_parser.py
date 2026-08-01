@@ -5,7 +5,7 @@ import re
 import pytest
 
 from nnbolt import ParseError, build, describe, parse
-from nnbolt.parser import _parse_arg
+from nnbolt.parser import ParsedComponent, _parse_arg
 
 
 @pytest.mark.parametrize(
@@ -30,7 +30,9 @@ from nnbolt.parser import _parse_arg
         ),
     ],
 )
-def test_parse_extracts_components(nnstring: str, expected: list[dict]) -> None:
+def test_parse_extracts_components(
+    nnstring: str, expected: list[ParsedComponent]
+) -> None:
     assert parse(nnstring) == expected
 
 
@@ -42,7 +44,7 @@ def test_parse_extracts_components(nnstring: str, expected: list[dict]) -> None:
     ],
 )
 def test_parse_accepts_optional_dropout_enum(
-    nnstring: str, expected: list[dict]
+    nnstring: str, expected: list[ParsedComponent]
 ) -> None:
     assert parse(nnstring) == expected
 

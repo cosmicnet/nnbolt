@@ -2,6 +2,7 @@
 
 import inspect
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 import torch
@@ -53,7 +54,7 @@ OUT_OF_DOMAIN_CLASSES = {
 }
 
 
-def _metadata_torch_names(metadata: dict) -> Iterator[str]:
+def _metadata_torch_names(metadata: dict[str, Any]) -> Iterator[str]:
     """Yield backend class names declared by component metadata.
 
     Parameters

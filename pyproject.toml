@@ -11,8 +11,16 @@ authors = [{ name = "Lyle Hopkins" }]
 dependencies = ["torch>=2.0"]
 
 [project.optional-dependencies]
-dev = ["ruff", "mypy", "pytest", "pytest-cov", "hypothesis", "pre-commit"]
-docs = ["sphinx", "furo", "numpydoc"]
+dev = [
+    "ruff",
+    "mypy",
+    "pytest",
+    "pytest-cov",
+    "hypothesis",
+    "pre-commit",
+    "numpydoc",
+]
+docs = ["sphinx", "furo"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nnbolt"]
@@ -22,32 +30,66 @@ line-length = 88
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "D", "RUF"]
+select = [
+    "E",
+    "W",
+    "F",
+    "I",
+    "N",
+    "UP",
+    "B",
+    "SIM",
+    "D",
+    "RUF",
+    "A",
+    "C4",
+    "ISC",
+    "PIE",
+    "PT",
+    "RET",
+    "RSE",
+    "T20",
+]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
-    "D",
-]
-"src/nnbolt/parser.py" = [
-    "E501", # Wrap legacy comments, docstrings, and messages during WO-12.
+    "D103", # Test names document cases; module and helper docstrings remain checked.
+    "ISC004", # Locked expected strings retain their characterized assembly.
+    "PT012", # Locked exception assertions retain their characterized call blocks.
 ]
 
 [tool.mypy]
-warn_unused_ignores = true
-disallow_untyped_defs = true
-
-[[tool.mypy.overrides]]
-module = [
-    "nnbolt.metadata",
-]
-# Remove these legacy-module relaxations during the WO-12 strictness ratchet.
-disallow_untyped_defs = false
-ignore_errors = true
+strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=nnbolt --cov-report=term-missing --cov-fail-under=100"
-# Ratchet the coverage floor upward as coverage grows; never lower it.
+addopts = "--cov=nnbolt --cov-branch --cov-report=term-missing --cov-fail-under=100"
+filterwarnings = [
+    "error",
+    # This PyTorch build warns when optional NumPy support is absent during import.
+    "ignore:Failed to initialize NumPy.*:UserWarning",
+]
+
+[tool.coverage.report]
+exclude_also = [
+    # Static-only import branches are unreachable while coverage is tracing runtime code.
+    "if TYPE_CHECKING:",
+]
+
+[tool.numpydoc_validation]
+checks = [
+    "all",
+    "GL01", # Ruff's NumPy convention requires summaries on the opening line.
+    "ES01", # Extended summaries are presentation, not completeness.
+    "EX01", # Examples are presentation, not completeness.
+    "SA01", # See Also presence is presentation, not completeness.
+    "SA02", # See Also punctuation is presentation, not completeness.
+    "SA03", # See Also capitalization is presentation, not completeness.
+    "SA04", # See Also descriptions are presentation, not completeness.
+]
+exclude = [
+    '.*\.__init__$', # Class docstrings own constructor documentation by project rule.
+]

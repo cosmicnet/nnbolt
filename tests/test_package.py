@@ -49,6 +49,7 @@ def test_to_params_is_exported_from_package() -> None:
 
 def test_unknown_package_attribute_raises_attribute_error() -> None:
     with pytest.raises(AttributeError, match="no attribute 'missing'"):
+        # Bare access is required to exercise the package attribute hook.
         nnbolt.missing  # noqa: B018
 
 
@@ -94,7 +95,15 @@ def test_entry_points_are_keyword_only_after_nnstring(
 
 
 def test_validate_returns_none_for_valid_architecture() -> None:
-    assert validate("L[64]AreL[o]", input_dim=10, output_dim=1) is None
+    # The explicit None return is the documented contract, so the test
+    # deliberately uses the value of a None-returning call.
+    result = validate(  # type: ignore[func-returns-value]
+        "L[64]AreL[o]",
+        input_dim=10,
+        output_dim=1,
+    )
+
+    assert result is None
 
 
 @pytest.mark.parametrize(

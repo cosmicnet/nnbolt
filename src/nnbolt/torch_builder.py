@@ -83,5 +83,4 @@ def build(
                 "argument requires a newer torch than installed."
             ) from error
         seq_list.append(layer)
-    model = nn.Sequential(*seq_list)
-    return model
+    return nn.Sequential(*seq_list)

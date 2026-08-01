@@ -104,3 +104,21 @@ first.
   now worded so that agents do not automate them into permanent tests.
 - Commissioned this log so that the steering itself is part of the public record
   alongside the AI contribution log.
+
+## WO-12
+
+- Arbitrated a fourth implementing-agent conflict: the specification named a
+  numpydoc validation command from an older package layout, and the agent stopped
+  and reported as required. The owner relayed the verified correction as an
+  authorized deviation, recorded in the agent report and the review.
+- Questioned duplicated Parameters and Attributes sections on dataclass
+  docstrings, exposing a defect in the written docstring rule itself; the rule
+  now requires coinciding sections to be documented once, and a validator
+  exception the duplication had forced became unnecessary and was removed.
+- Rejected as unacceptable the type-level breakage of the parameter round trip
+  (strict checking would not accept `to_params` output fed to `from_params`
+  without casts) and ruled for accepting any read-only mapping over widening
+  the return type, keeping the output contract truthful.
+- Flagged the one remaining cast in the tests, which erased a public entry
+  point's whole signature to assert its None-return contract; it was replaced
+  with a single named, justified suppression that keeps the call type-checked.

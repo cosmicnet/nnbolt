@@ -26,6 +26,13 @@ def test_size_and_preserving_rules_keep_running_shape() -> None:
     ]
 
 
+def test_glu_default_dimension_preserves_backend_default() -> None:
+    components = list(resolve_components(parse("Agl"), (4, 6), 2))
+
+    assert components[0].kwargs == {}
+    assert components[0].output_shape == (4, 3)
+
+
 @pytest.mark.parametrize("shape", [(3, 5), (3, 5, 7)])
 def test_preserving_rules_carry_higher_rank_shapes(shape: tuple[int, ...]) -> None:
     components = list(resolve_components(parse("DAta"), shape, 2))

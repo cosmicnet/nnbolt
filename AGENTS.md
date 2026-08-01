@@ -41,7 +41,8 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
   `UPPER_CASE` constants, `_leading_underscore` for private.
 - Line length 88. Four-space indents. Imports grouped stdlib / third-party / local.
 - Formatting and linting are Ruff's job, using the repo `pyproject.toml` config.
-  `ruff check` and `ruff format --check` must pass before proposing a commit.
+  `ruff check src tests` and `ruff format --check src tests` must pass before
+  proposing a commit.
   Never hand-format against Ruff; never add per-line `# noqa` without a stated reason.
 - Naming: nouns for classes/modules (`ShapeTracker`), verbs for functions
   (`propagate_shape`), question forms for booleans (`is_stable`, `has_bias`).
@@ -54,7 +55,7 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 - Type hints on every public function/method signature, including return types.
 - Modern syntax: `list[int]`, `dict[str, float]`, `int | None` — not `List`,
   `Optional`, `Union`.
-- `mypy` must pass with the repo config before proposing a commit.
+- `mypy src tests` must pass with the repo config before proposing a commit.
 - Public packages ship a `py.typed` marker.
 
 ## Docstrings — NumPyDoc
@@ -66,9 +67,11 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 - A docstring is complete, not just present: every parameter, attribute,
   return value, yield, and raised exception appears in its section. A class
   docstring documents its constructor parameters under `Parameters` and its
-  instance attributes under `Attributes`; `__init__` itself then carries no
-  docstring. A bare one-line class docstring is complete only for a class with
-  no constructor parameters and no attributes worth naming.
+  instance attributes under `Attributes`; when the two coincide, as with
+  dataclass fields, document them once under `Attributes` and omit
+  `Parameters`. `__init__` itself carries no docstring. A bare one-line class
+  docstring is complete only for a class with no constructor parameters and
+  no attributes worth naming.
 - NumPyDoc format, sections in this order (omit empty ones):
   `Parameters`, `Attributes`, `Returns`, `Yields`, `Raises`, `See Also`,
   `Notes`, `References`, `Examples`.
@@ -103,6 +106,12 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 - Do not restate types the signature already gives beyond the NumPyDoc type line.
 - Math goes in `Notes` (`.. math::`); cited papers go in `References`; runnable
   doctest-style usage goes in `Examples`.
+- The NumPyDoc completeness gate must pass from the repository root in PowerShell:
+
+  ```powershell
+  python -m numpydoc lint --config . `
+      (Get-ChildItem -LiteralPath src -Recurse -Filter *.py)
+  ```
 
 ## Testing
 
@@ -111,8 +120,8 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 - Use `@pytest.mark.parametrize` for case tables, fixtures for shared setup, mocking
   for I/O/network/time/randomness. Tests must not touch the network or real datasets.
 - Seed all randomness in tests and examples.
-- The full test suite must pass locally before proposing a commit. Never weaken,
-  skip, or delete a failing test to get green; report the failure instead.
+- The full test suite must pass locally with `pytest` before proposing a commit.
+  Never weaken, skip, or delete a failing test to get green; report the failure instead.
 - Keep coverage at or above the configured threshold; add tests, don't lower it.
 
 ## Dependencies and packaging

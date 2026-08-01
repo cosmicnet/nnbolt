@@ -14,7 +14,7 @@ round-trip directions. Hypothesis explores these families reproducibly and shrin
 failure to a smaller counterexample when an invariant breaks.
 """
 
-from typing import TypeAlias, cast
+from typing import Any, TypeAlias
 
 import pytest
 import torch.nn as nn
@@ -240,7 +240,7 @@ settings.register_profile(
 settings.load_profile("nnbolt_grammar")
 
 
-def _effective_metadata(component_code: str) -> dict:
+def _effective_metadata(component_code: str) -> dict[str, Any]:
     component = component_code[0]
     metadata = bolt_meta[component]
     if len(component_code) == 1:
@@ -996,6 +996,5 @@ def test_generated_params_round_trip(params: dict[str, str | None]) -> None:
 @given(_representable_architecture_cases())
 def test_generated_canonical_strings_round_trip(case: ArchitectureCase) -> None:
     nnstring, _, _ = case
-    params = cast(dict[str, str | None], to_params(nnstring))
 
-    assert from_params(params) == nnstring
+    assert from_params(to_params(nnstring)) == nnstring
