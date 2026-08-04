@@ -20,7 +20,7 @@ dev = [
     "pre-commit",
     "numpydoc",
 ]
-docs = ["sphinx", "furo"]
+docs = ["sphinx", "furo", "myst-parser"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nnbolt"]

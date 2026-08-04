@@ -202,25 +202,25 @@ NOT rename or remove these or change their meaning.
 
 | Code | Layer | Named keys |
 |---|---|---|
-| `re` | ReLU | — |
+| `re` | ReLU | None |
 | `lr` | LeakyReLU | `n`, `i` |
 | `ge` | GELU | `a` |
 | `el` | ELU | `a`, `i` |
 | `se` | SELU | `i` |
 | `pr` | PReLU | `n`, `i` |
-| `si` | Sigmoid | — |
-| `ta` | Tanh | — |
+| `si` | Sigmoid | None |
+| `ta` | Tanh | None |
 | `ss` | SoftShrink | `l` |
 | `hs` | HardShrink | `l` |
-| `ts` | TanhShrink | — |
+| `ts` | TanhShrink | None |
 | `sw` | SiLU | `i` |
 | `mi` | Mish | `i` |
 | `sp` | Softplus | `b`, `t` |
-| `sn` | Softsign | — |
+| `sn` | Softsign | None |
 | `ht` | Hardtanh | `n`, `x`, `i` |
 | `hw` | Hardswish | `i` |
 | `hg` | Hardsigmoid | `i` |
-| `lg` | LogSigmoid | — |
+| `lg` | LogSigmoid | None |
 | `ce` | CELU | `a`, `i` |
 | `rr` | RReLU | `l`, `u`, `i` |
 | `rs` | ReLU6 | `i` |
@@ -229,7 +229,7 @@ NOT rename or remove these or change their meaning.
 | `gl` | GLU | `d` |
 | `th` | Threshold | `t`, `v`, `i` |
 | `smi` | Softmin | `d` |
-| `sx` | Softmax2d | — |
+| `sx` | Softmax2d | None |
 
 Codes with no named keys MUST NOT have an argument list. All other activation
 argument lists are optional and MAY be empty. Pool codes are `m` max, `a` average,
@@ -731,9 +731,10 @@ The parser's documented linear examples are:
 12. `L[d/3]AreL[o]`
 13. `L[d*10]AreL[d*0.125]L[o]`
 
-Examples 1–11 use rank-1 input width 10 and output width 3. Example 12 uses input
-width 9 and output width 3; example 13 uses input width 16 and output width 3. `d`
-always denotes the original input width, including after an earlier linear transition.
+Examples 1 through 11 use rank-1 input width 10 and output width 3. Example 12
+uses input width 9 and output width 3; example 13 uses input width 16 and output
+width 3. `d` always denotes the original input width, including after an earlier
+linear transition.
 
 The golden model examples are:
 
@@ -769,8 +770,8 @@ The remaining component examples are:
 - `S[3]` on `(6, 4)`, `Ku[k=2]` on `(3, 4, 5)`, and
   `Kf[z=4:5,k=2]` on `(12, 12)`.
 - `I` on `(3, 4)`, `F[1,2]` on `(2, 3, 4)`, and `Fu[1,2:2]` on `(3, 4)`.
-- `C[4,k=3]FL[d/c]` with input shape `(3, 8, 8)` and output width 2 — a head
+- `C[4,k=3]FL[d/c]` with input shape `(3, 8, 8)` and output width 2, a head
   sized by a symbol-operand expression.
-- `Pqa[n]` on `(3, 8)` — a rank-2 keep-code target resolved to its concrete
+- `Pqa[n]` on `(3, 8)`, a rank-2 keep-code target resolved to its concrete
   size for the 1d adaptive backend.
-- `Fu[0,2:2:2:2]` on `(16,)` — four unflatten extents on one dimension.
+- `Fu[0,2:2:2:2]` on `(16,)`, four unflatten extents on one dimension.

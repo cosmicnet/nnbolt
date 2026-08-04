@@ -6,6 +6,7 @@ build/
 *.egg-info/
 .coverage
 htmlcov/
+docs/_build/
 .mypy_cache/
 .ruff_cache/
 .hypothesis/

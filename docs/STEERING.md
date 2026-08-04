@@ -122,3 +122,21 @@ first.
 - Flagged the one remaining cast in the tests, which erased a public entry
   point's whole signature to assert its None-return contract; it was replaced
   with a single named, justified suppression that keeps the call type-checked.
+
+## WO-13
+
+- Authorized, when the implementing agent asked, the punctuation cleanup of the
+  grammar document required by the documentation style rules.
+- Directed the editorial review's focus to voice, audience comprehension,
+  coverage, and verbosity, then ruled on its findings: informal notation
+  legends now follow each published example, the parameter conversion states
+  its grid-search and experiment-record purpose, and the description-stability
+  caveat appears alongside the README example.
+- Rejected the first contribution guide as describing the project's internal
+  process rather than how an outside contributor works, and directed a rewrite
+  around contributor entry points. Ruled that AI-assisted contributions must
+  follow the project's own transparency flow, with the complete prompt
+  published in the pull request, and that a full Contributor Covenant code of
+  conduct be adopted.
+- Twice caught documentation prose wrapped short of the 88-column standard and
+  required a mechanical reflow in place of hand wrapping.
