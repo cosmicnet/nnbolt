@@ -158,5 +158,12 @@ first.
 - Arbitrated a conflict the implementing agent raised before starting: the 88-column
   limit applies to lines a change adds or modifies, not to fixed-format records and
   tables.
-- After a failed CI test from a library update, decided to pin version numbers for CI 
+- After a failed CI test from a library update, decided to pin version numbers for CI
   libraries.
+
+## Paper planning
+
+- Removed AI-written notes from the plan for the paper after checking the
+  University's latest rules on generative AI (which are still evolving) and wanting to
+  play safe. Settled on using the chosen journal's own template, and keeping the paper
+  out of the repo unless that journal requires a copy in it.

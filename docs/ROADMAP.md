@@ -58,7 +58,7 @@ Python ≥ 3.10.
 | 12 | Strictness ratchet: full lint/type/coverage targets | `chore:` | done |
 | 13 | Documentation: README, examples, Sphinx, contribution guides | `docs:` | done |
 | 14 | Licence, CI workflows, changelog, citation metadata | `chore:` | done |
-| 15 | Release preparation; paper skeleton — journal-required outline and note-form content only, no prose | `docs:` | pending |
+| 15 | Release preparation; obtain paper template from journal | `docs:` | pending |
 | 16 | Paper prose, written by the human author; AI role is review and feedback only, never writing or editing the text | `docs:` | pending |
 
 NNBOLT is released under the BSD 3-Clause License; the licence text is in `LICENSE.txt`
