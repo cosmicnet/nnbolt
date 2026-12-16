@@ -15,13 +15,14 @@ dependencies = ["torch>=2.0"]
 
 [project.optional-dependencies]
 dev = [
-    "ruff",
-    "mypy",
+    # Exact versions, so a new checker release cannot fail an unchanged commit.
+    "ruff==0.17.7",
+    "mypy==2.5.0",
+    "numpydoc==1.11.0",
     "pytest",
     "pytest-cov",
     "hypothesis",
     "pre-commit",
-    "numpydoc",
 ]
 docs = ["sphinx", "furo", "myst-parser"]
 

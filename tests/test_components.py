@@ -99,7 +99,7 @@ def _normalization_model() -> nn.Sequential:
         Reference model covering the added normalization classes.
     """
     return nn.Sequential(
-        nn.LayerNorm((4, 5), eps=0.001, elementwise_affine=True, bias=False),
+        nn.LayerNorm([4, 5], eps=0.001, elementwise_affine=True, bias=False),
         nn.GroupNorm(1, 3, eps=0.002, affine=True, bias=False),
         nn.InstanceNorm2d(
             3,
@@ -110,7 +110,7 @@ def _normalization_model() -> nn.Sequential:
             bias=False,
         ),
         nn.LocalResponseNorm(3, alpha=0.0002, beta=0.5, k=2.0),
-        nn.RMSNorm((5,), eps=0.004, elementwise_affine=False),
+        nn.RMSNorm([5], eps=0.004, elementwise_affine=False),
     )
 
 
