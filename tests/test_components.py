@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pytest
 import torch
 import torch.nn as nn
-from conftest import require_rms_norm
+from conftest import require_norm_bias, require_rms_norm
 
 from nnbolt import ArgumentError, BuildError, bolt_meta, build
 
@@ -148,7 +148,23 @@ def test_parameterized_families_match_hand_written_pytorch(
     sample_shape: tuple[int, ...],
     expected_output_shape: tuple[int, ...],
 ) -> None:
+    """Compare the built model with a hand-written PyTorch reference.
+
+    Parameters
+    ----------
+    nnstring : str
+        Architecture to build.
+    input_dimensions : tuple of int
+        Sample dimensions used for shape propagation.
+    expected_factory : callable
+        Construct the reference model.
+    sample_shape : tuple of int
+        Shape of each sample in the forward pass.
+    expected_output_shape : tuple of int
+        Expected output dimensions including the batch axis.
+    """
     require_rms_norm(nnstring)
+    require_norm_bias(nnstring)
     model = build(nnstring, input_shape=input_dimensions, output_dim=2)
     expected_model = expected_factory()
 
@@ -534,7 +550,19 @@ def test_arguments_land_on_backend_modules(
     shape: tuple[int, ...],
     attributes: dict[str, object],
 ) -> None:
+    """Check that the backend layer receives the specified arguments.
+
+    Parameters
+    ----------
+    nnstring : str
+        Architecture to build.
+    shape : tuple of int
+        Input dimensions of one sample.
+    attributes : dict of str to object
+        Expected layer attributes and their values.
+    """
     require_rms_norm(nnstring)
+    require_norm_bias(nnstring)
     layer = build(nnstring, input_shape=shape, output_dim=2)[0]
 
     for attribute, expected in attributes.items():

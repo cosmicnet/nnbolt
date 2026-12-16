@@ -45,7 +45,8 @@ documentation changes benefit from an issue first.
    maintainer approval.
 5. Run the quality gates below; all must pass.
 6. Open a pull request that links the issue and describes the change. Update the
-   documentation when behavior is user-visible.
+   documentation when behavior is user-visible, and add an entry under
+   `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md).
 
 The maintainer reviews every pull request. History is linear and maintainer-committed,
 so a merged change may land as a curated commit crediting you. NNBOLT is a solo research
@@ -76,6 +77,12 @@ python -m numpydoc lint --config . `
     (Get-ChildItem -LiteralPath src -Recurse -Filter *.py)
 ```
 
+In a POSIX shell (macOS, Linux), run the docstring gate as:
+
+```bash
+python -m numpydoc lint --config . $(find src -name '*.py')
+```
+
 Documentation changes must also pass the warnings-as-errors build:
 
 ```powershell
@@ -83,6 +90,9 @@ sphinx-build -W -b html docs docs/_build/html
 ```
 
 Do not lower coverage, typing, lint, or warning thresholds to make a gate pass.
+
+Continuous integration runs all of these gates on every push and pull request, and runs
+the test suite on Ubuntu, Windows, and macOS with Python 3.10 through 3.14.
 
 ## AI-assisted contributions
 

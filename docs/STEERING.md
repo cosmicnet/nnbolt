@@ -6,7 +6,7 @@ that file discloses what AI tools contributed; this one records where human revi
 changed the outcome. The pattern it documents is consistent. AI assistance was
 productive, and it was also repeatedly wrong in ways that only sustained human review
 caught: narrowed capability, invented restrictions, process drift, and incomplete work
-presented as complete. Entries are condensed from the working sessions, earlies stage
+presented as complete. Entries are condensed from the working sessions, earliest stage
 first.
 
 ## Process design (before WO-01)
@@ -140,3 +140,21 @@ first.
   conduct be adopted.
 - Twice caught documentation prose wrapped short of the 88-column standard and
   required a mechanical reflow in place of hand wrapping.
+
+## WO-14
+
+- Obtained institutional approval for the open-source release and the University's
+  confirmation of the copyright notice, and chose the BSD 3-Clause licence over MIT
+  for its clause protecting contributors' names.
+- Overruled a proposal to raise the minimum PyTorch version after tests failed on
+  older ones, ruling that notation an older version supports must be allowed to work.
+  Building every example on those versions showed that the library already behaved
+  this way, so the requirement stayed and the documentation was corrected instead.
+- Questioned a specification that wrote out the work instead of describing it. The
+  workflow and hook configuration became descriptions, leaving their design to the
+  implementing agent and keeping the review independent.
+- Replaced the temporary ban on agents adding a licence with a lasting rule that
+  licence terms change only at the owner's explicit request.
+- Arbitrated a conflict the implementing agent raised before starting: the 88-column
+  limit applies to lines a change adds or modifies, not to fixed-format records and
+  tables.

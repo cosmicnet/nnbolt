@@ -193,8 +193,8 @@ The complete set of v0.1 component letters is:
 | `K` | Fold/unfold | required `f`/`u` | block reshape |
 | `I` | Identity | none | preserve |
 
-Enum scanning uses maximal munch. After any enum-capable component, the parser consumes the
-entire contiguous run of lowercase letters before checking the code table. Thus a
+Enum scanning uses maximal munch. After any enum-capable component, the parser consumes
+the entire contiguous run of lowercase letters before checking the code table. Thus a
 longer unknown run is rejected as a whole; it is not split at a valid prefix.
 
 Activation codes are permanent once assigned: later versions MAY add codes but MUST
@@ -274,11 +274,11 @@ The non-activation arguments, classes, and literal metadata patterns are:
   available only at running ranks 3 and 4, which resolve to `AvgPool2d` and
   `AvgPool3d`; `AvgPool1d` has no corresponding backend argument. The default
   stride is `s=k`, and the default padding is `p=0`. `Pa` has no dilation.
-- `Pqa` and `Pqm`: the positional adaptive target is a per-dimension size value whose literal
-  element pattern is `[1-9]\d*$`; `n` keeps the corresponding running dimension.
-- `Pp`: the positional literal norm type is a positive integer or decimal. Required per-dimension
-  `k`, optional per-dimension `s=k`, and option `c=F` are the only named arguments;
-  the backend has no padding argument.
+- `Pqa` and `Pqm`: the positional adaptive target is a per-dimension size value whose
+  literal element pattern is `[1-9]\d*$`; `n` keeps the corresponding running dimension.
+- `Pp`: the positional literal norm type is a positive integer or decimal. Required
+  per-dimension `k`, optional per-dimension `s=k`, and option `c=F` are the only named
+  arguments; the backend has no padding argument.
 - `Pf`: per-dimension `k` is required. Exactly one of per-dimension size-class `t`
   (output size) or per-dimension literal `r` (ratio strictly between 0 and 1) is
   required.

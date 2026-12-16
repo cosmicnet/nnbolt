@@ -6,6 +6,7 @@ root.
 
 project = "NNBOLT"
 author = "Lyle Hopkins"
+project_copyright = "2026, University of Oxford"
 
 extensions = [
     "myst_parser",

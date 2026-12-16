@@ -1,12 +1,6 @@
 repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.21
-    hooks:
-      - id: ruff
-        args: [--fix]
-      - id: ruff-format
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
@@ -14,8 +8,25 @@ repos:
       - id: check-added-large-files
   - repo: local
     hooks:
+      - id: ruff
+        name: ruff check
+        entry: ruff check --fix
+        language: system
+        files: ^(src|tests)/
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format
+        language: system
+        files: ^(src|tests)/
+        types: [python]
       - id: mypy
         name: mypy
-        entry: mypy nnbolt.py
+        entry: mypy src tests
         language: system
         pass_filenames: false
+      - id: numpydoc
+        name: numpydoc
+        entry: python -m numpydoc lint --config .
+        language: system
+        files: ^src/.*\.py$

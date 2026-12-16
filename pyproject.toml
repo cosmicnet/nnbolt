@@ -1,11 +1,14 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "nnbolt"
 version = "0.1.0"
 description = "Describe and build neural network architectures with compact notation."
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE.txt"]
 requires-python = ">=3.10"
 authors = [{ name = "Lyle Hopkins" }]
 dependencies = ["torch>=2.0"]
@@ -21,6 +24,10 @@ dev = [
     "numpydoc",
 ]
 docs = ["sphinx", "furo", "myst-parser"]
+
+[project.urls]
+Repository = "https://github.com/cosmicnet/nnbolt"
+Issues = "https://github.com/cosmicnet/nnbolt/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nnbolt"]
@@ -75,7 +82,8 @@ filterwarnings = [
 
 [tool.coverage.report]
 exclude_also = [
-    # Static-only import branches are unreachable while coverage is tracing runtime code.
+    # Static-only import branches are unreachable while coverage is tracing runtime
+    # code.
     "if TYPE_CHECKING:",
 ]
 

@@ -57,33 +57,32 @@ Python ≥ 3.10.
 | 11 | Public API polish (`build`, `parse`, `validate`, `describe`, params) (extended to include component error positioning after human review) | `feat!:` | done |
 | 12 | Strictness ratchet: full lint/type/coverage targets | `chore:` | done |
 | 13 | Documentation: README, examples, Sphinx, contribution guides | `docs:` | done |
-| 14 | Licence, CI workflows, changelog, citation metadata | `chore:` | pending |
+| 14 | Licence, CI workflows, changelog, citation metadata | `chore:` | done |
 | 15 | Release preparation; paper skeleton — journal-required outline and note-form content only, no prose | `docs:` | pending |
 | 16 | Paper prose, written by the human author; AI role is review and feedback only, never writing or editing the text | `docs:` | pending |
 
-A `LICENSE` file is deliberately absent until institutional approval for an
-open-source release is complete; it will be added before the repository becomes
-public, alongside the release workflow.
+NNBOLT is released under the BSD 3-Clause License; the licence text is in `LICENSE.txt`
+at the repository root.
 
 ## WO-10 corrections
 
 While reviewing the formal grammar (WO-10) for human approval, I noticed that the
-convolutional work orders had quietly lost one of the notation's defining features: 
+convolutional work orders had quietly lost one of the notation's defining features:
 strings that adapt to their input. `L[d*2]` works for tabular input, but nothing in the
 convolutional syntax could reference the input at all as every size was a fixed integer.
 On further investigation, I found the implemented language had been narrowed against the
 backend in many places without any recorded decision:
-missing arguments (dilation, convolution bias, padding modes, ceil-mode), missing 
-per-dimension values, and missing layers and whole families (transposed convolutions, 
+missing arguments (dilation, convolution bias, padding modes, ceil-mode), missing
+per-dimension values, and missing layers and whole families (transposed convolutions,
 upsampling, further normalizations, embeddings, and more).
 
 The only restriction I actually wanted for v0.1 is `nn.Sequential` compatibility:
 single tensor in, single tensor out. Therefore, after dicussing these issues with Claude
 Fable, development has been extended here to include work orders 10b, 10c, and 10d bring
-the language up to that rule before the grammar is finalized. 10b restores and 
-generalizes input-adaptive expressions, 10c completes the arguments of existing 
-components, and 10d adds the missing families along with an executable completeness 
-inventory. After them, every exclusion that remains is documented with the structural 
+the language up to that rule before the grammar is finalized. 10b restores and
+generalizes input-adaptive expressions, 10c completes the arguments of existing
+components, and 10d adds the missing families along with an executable completeness
+inventory. After them, every exclusion that remains is documented with the structural
 reason it cannot fit a Sequential pipe.
 
 Lyle Hopkins

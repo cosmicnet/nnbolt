@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata in this file."
+type: software
+title: "NNBOLT: Neural Network Build Optimized Learning Text"
+abstract: >-
+  A compact notation and Python library for describing, validating, storing, and
+  building neural network architectures as PyTorch models.
+authors:
+  - family-names: Hopkins
+    given-names: Lyle
+    orcid: "https://orcid.org/0000-0003-3267-4993"
+    affiliation: "Department of Computer Science, University of Oxford"
+license: BSD-3-Clause
+repository-code: "https://github.com/cosmicnet/nnbolt"
+version: 0.1.0

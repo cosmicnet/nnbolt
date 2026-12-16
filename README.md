@@ -66,7 +66,9 @@ rank-selected layer families.
 ## Supported versions
 
 - Python 3.10 or later.
-- PyTorch 2.0 or later.
+- PyTorch 2.0 or later; the test suite covers 2.3 onward. An architecture builds on any
+  installed version that provides its layers and arguments. One that needs a newer
+  PyTorch raises a `BuildError` naming what is missing.
 - The executable completeness inventory is pinned to PyTorch 2.13.
 
 PyTorch 2.13 is the inventory version, not the minimum supported version. The inventory
@@ -87,7 +89,11 @@ is disclosed in [`AI_USAGE.md`](AI_USAGE.md). Human direction and corrections ar
 recorded in [`docs/STEERING.md`](docs/STEERING.md). The plan of record is
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-## License status
+## Acknowledgements
 
-A `LICENSE` file is deliberately absent until institutional approval for an open-source
-release is complete. It will be added before the repository becomes public.
+NNBOLT was developed as part of a DPhil project at the University of Oxford, funded
+through a UKRI BBSRC and Novo Nordisk iCASE studentship.
+
+## License
+
+NNBOLT is released under the BSD 3-Clause License; see [`LICENSE.txt`](LICENSE.txt).

@@ -30,9 +30,10 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 
 - NEVER upload to PyPI or TestPyPI, mint a DOI, trigger a Zenodo archive, create a
   Read the Docs project, or send project content to any external service.
-- NEVER add a `LICENSE` file or change licence text. The licence is an unresolved
-  IP gate (University of Oxford / OUI approval pending); repo stays private and
-  unlicensed (= all rights reserved) until the human clears the gate.
+- NEVER add, remove, or change licence terms (the `LICENSE.txt` file, its copyright
+  line, or the `license` field in `pyproject.toml`) unless the human owner explicitly
+  asks for that change; an agent never decides on its own that the licence needs
+  changing.
 - CI workflow files may be created/edited in the working tree, but never triggered.
 
 ## Code style
@@ -106,11 +107,17 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 - Do not restate types the signature already gives beyond the NumPyDoc type line.
 - Math goes in `Notes` (`.. math::`); cited papers go in `References`; runnable
   doctest-style usage goes in `Examples`.
-- The NumPyDoc completeness gate must pass from the repository root in PowerShell:
+- The NumPyDoc completeness gate must pass from the repository root. In PowerShell:
 
   ```powershell
   python -m numpydoc lint --config . `
       (Get-ChildItem -LiteralPath src -Recurse -Filter *.py)
+  ```
+
+  In a POSIX shell (macOS, Linux):
+
+  ```bash
+  python -m numpydoc lint --config . $(find src -name '*.py')
   ```
 
 ## Testing
@@ -131,6 +138,8 @@ PEPs, or tutorials — everything needed is in this file and the repo configs.
 - NEVER add, remove, or upgrade a dependency without explicit approval. When
   proposing one: name, why, licence, and what it replaces.
 - Version numbers follow SemVer; the human bumps versions.
+- User-visible changes add an entry under `## [Unreleased]` in `CHANGELOG.md`; the
+  human dates that section at release.
 
 ## Research integrity — hard rules
 
