@@ -57,7 +57,7 @@ Python ≥ 3.10.
 | 11 | Public API polish (`build`, `parse`, `validate`, `describe`, params) (extended to include component error positioning after human review) | `feat!:` | done |
 | 12 | Strictness ratchet: full lint/type/coverage targets | `chore:` | done |
 | 13 | Documentation: README, examples, Sphinx, contribution guides | `docs:` | done |
-| 14 | CI workflows, changelog, citation metadata | `ci:` | pending |
+| 14 | Licence, CI workflows, changelog, citation metadata | `chore:` | pending |
 | 15 | Release preparation; paper skeleton — journal-required outline and note-form content only, no prose | `docs:` | pending |
 | 16 | Paper prose, written by the human author; AI role is review and feedback only, never writing or editing the text | `docs:` | pending |
 
