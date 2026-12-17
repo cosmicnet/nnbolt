@@ -5,19 +5,16 @@ build:
   tools:
     python: "3.14"
   jobs:
-    install:
-      # Autodoc mocks torch, so install only the docs extra and avoid CUDA downloads.
-      - python -m pip install --no-deps .
-      - |
-        python -c '
-        import subprocess
-        import sys
-        import tomllib
+    post_create_environment:
+      # A CPU-only torch satisfies the package, so its CUDA dependencies stay out.
+      - python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 
-        with open("pyproject.toml", "rb") as project:
-            extras = tomllib.load(project)["project"]["optional-dependencies"]
-        subprocess.check_call([sys.executable, "-m", "pip", "install", *extras["docs"]])
-        '
+python:
+  install:
+    - method: pip
+      path: .
+      extra_requirements:
+        - docs
 
 sphinx:
   configuration: docs/conf.py

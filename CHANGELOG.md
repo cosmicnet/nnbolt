@@ -7,6 +7,8 @@ is recorded in the commit history and in [`docs/work-orders/`](docs/work-orders/
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-17
+
 ### Added
 
 - Initial public release.
