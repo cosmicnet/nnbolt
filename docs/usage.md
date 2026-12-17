@@ -1,7 +1,8 @@
 # Usage
 
-Install NNBOLT from a checked-out repository with `python -m pip install -e .` in an
-isolated Python 3.10 or later environment.
+Use Python 3.10 or later in an isolated environment. Run `python -m pip install nnbolt`
+to install NNBOLT and its PyTorch dependency. For development, run
+`python -m pip install -e .` from the repository root instead.
 
 ## Quickstart
 

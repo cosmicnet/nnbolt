@@ -1,8 +1,9 @@
 # NNBOLT
 
-NNBOLT turns compact architecture strings into validated descriptions, flat parameters,
-and PyTorch models whose sizes can adapt to their input. The pages below cover usage,
-the public API, the normative grammar, and the project records.
+NNBOLT (Neural Network Build Optimized Learning Text) turns compact architecture strings
+into validated descriptions, flat parameters, and PyTorch models whose sizes can adapt
+to their input. The pages below cover usage, the public API, the normative grammar, and
+the project records.
 
 ```{toctree}
 :maxdepth: 2

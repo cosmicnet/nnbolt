@@ -52,6 +52,16 @@ The maintainer reviews every pull request. History is linear and maintainer-comm
 so a merged change may land as a curated commit crediting you. NNBOLT is a solo research
 project, so review is best-effort.
 
+## Commit hooks
+
+Run `pre-commit install` from the repository root to enable the hooks. They remove
+trailing whitespace, fix final newlines, check YAML, flag large new files, and run
+mypy. Ruff checks and formats Python files in `src` and `tests`, and NumPyDoc checks
+docstrings in `src`. A commit that touches Python files runs the full test suite.
+
+If a hook stops a commit, check `git diff` first. The hook may already have fixed the
+problem. Review the changes, stage the corrected files again, and retry the commit.
+
 ## Quality gates
 
 Run these five gates from the repository root:

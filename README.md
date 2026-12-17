@@ -1,17 +1,24 @@
 # NNBOLT
 
-NNBOLT is a compact notation and Python library for neural network architectures. It
-lets one architecture string validate, describe, store, and build a PyTorch model.
-Input-adaptive sizes let the same string respond to the input instead of hard-coding
-every layer width.
+[![CI](https://github.com/cosmicnet/nnbolt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cosmicnet/nnbolt/actions/workflows/ci.yml)
+[![Documentation](https://readthedocs.org/projects/nnbolt/badge/?version=latest)](https://nnbolt.readthedocs.io/en/latest/)
+[![Coverage](https://codecov.io/gh/cosmicnet/nnbolt/branch/main/graph/badge.svg)](https://codecov.io/gh/cosmicnet/nnbolt)
+[![PyPI version](https://img.shields.io/pypi/v/nnbolt)](https://pypi.org/project/nnbolt/)
+[![Python versions](https://img.shields.io/pypi/pyversions/nnbolt)](https://pypi.org/project/nnbolt/)
+[![License](https://img.shields.io/github/license/cosmicnet/nnbolt)](https://github.com/cosmicnet/nnbolt/blob/main/LICENSE.txt)
+
+NNBOLT (Neural Network Build Optimized Learning Text) is a compact notation and Python
+library for neural network architectures. It lets one architecture string validate,
+describe, store, and build a PyTorch model. Input-adaptive sizes let the same string
+respond to the input instead of hard-coding every layer width.
 
 NNBOLT is designed and developed by Lyle Hopkins.
 
-## Install from source
+## Installation
 
-Use Python 3.10 or later. From the repository root, run `python -m pip install -e .` in
-an isolated environment. This installs NNBOLT and its PyTorch dependency from the
-checked-out source. NNBOLT is not yet published on PyPI.
+Use Python 3.10 or later in an isolated environment. Run `python -m pip install nnbolt`
+to install NNBOLT and its PyTorch dependency. For development, run
+`python -m pip install -e .` from the repository root instead.
 
 ## Quickstart
 
@@ -51,8 +58,8 @@ activation, and `L[o]` is the output layer. The symbols `d` and `o` bind to the 
 and output widths supplied at the call, so the same string adapts to other sizes.
 Descriptions are intended for people and are not part of the stable language contract.
 
-The [usage guide](docs/usage.md) expands this example for shaped inputs and
-rank-selected layer families.
+The [usage guide](https://nnbolt.readthedocs.io/en/latest/usage.html) expands this
+example for shaped inputs and rank-selected layer families.
 
 ## Features
 
@@ -72,22 +79,25 @@ rank-selected layer families.
 - The executable completeness inventory is pinned to PyTorch 2.13.
 
 PyTorch 2.13 is the inventory version, not the minimum supported version. The inventory
-is recorded in [`tests/test_completeness.py`](tests/test_completeness.py).
+is recorded in
+[`tests/test_completeness.py`](https://github.com/cosmicnet/nnbolt/blob/main/tests/test_completeness.py).
 
 ## Language definition
 
-The [NNBOLT grammar](docs/grammar.md) is the single normative definition of the
-architecture language and flat parameter encoding. Other documentation provides informal
-examples and links back to that definition.
+The [NNBOLT grammar](https://nnbolt.readthedocs.io/en/latest/grammar.html) is the single
+normative definition of the architecture language and flat parameter encoding. Other
+documentation provides informal examples and links back to that definition.
 
 ## Development
 
 NNBOLT is a notation and library designed and developed by Lyle Hopkins manually, then
 extended later with AI support. Development uses spec-first work orders with independent
 review and human-only git history changes. AI assistance is used under human review and
-is disclosed in [`AI_USAGE.md`](AI_USAGE.md). Human direction and corrections are
-recorded in [`docs/STEERING.md`](docs/STEERING.md). The plan of record is
-[`docs/ROADMAP.md`](docs/ROADMAP.md).
+is disclosed in [`AI_USAGE.md`](https://github.com/cosmicnet/nnbolt/blob/main/AI_USAGE.md).
+Human direction and corrections are recorded in
+[`docs/STEERING.md`](https://github.com/cosmicnet/nnbolt/blob/main/docs/STEERING.md).
+The plan of record is
+[`docs/ROADMAP.md`](https://github.com/cosmicnet/nnbolt/blob/main/docs/ROADMAP.md).
 
 ## Acknowledgements
 
@@ -96,4 +106,5 @@ through a UKRI BBSRC and Novo Nordisk iCASE studentship.
 
 ## License
 
-NNBOLT is released under the BSD 3-Clause License; see [`LICENSE.txt`](LICENSE.txt).
+NNBOLT is released under the BSD 3-Clause License. See
+[`LICENSE.txt`](https://github.com/cosmicnet/nnbolt/blob/main/LICENSE.txt).

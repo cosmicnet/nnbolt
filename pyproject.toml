@@ -12,6 +12,16 @@ license-files = ["LICENSE.txt"]
 requires-python = ">=3.10"
 authors = [{ name = "Lyle Hopkins" }]
 dependencies = ["torch>=2.0"]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -27,6 +37,8 @@ dev = [
 docs = ["sphinx", "furo", "myst-parser"]
 
 [project.urls]
+Documentation = "https://nnbolt.readthedocs.io"
+Changelog = "https://github.com/cosmicnet/nnbolt/blob/main/CHANGELOG.md"
 Repository = "https://github.com/cosmicnet/nnbolt"
 Issues = "https://github.com/cosmicnet/nnbolt/issues"
 
