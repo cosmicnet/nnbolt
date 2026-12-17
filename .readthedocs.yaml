@@ -6,6 +6,8 @@ build:
     python: "3.14"
   jobs:
     post_create_environment:
+      # The preinstalled pip is too old to install torch from the PyTorch index.
+      - python -m pip install --upgrade pip
       # A CPU-only torch satisfies the package, so its CUDA dependencies stay out.
       - python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 
